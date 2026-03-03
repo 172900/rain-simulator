@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rain Simulator</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+    canvas { display: block; }
+
+    /* Glassmorphism for Tweakpane */
+    .tp-dfwv {
+      background: rgba(15, 20, 30, 0.55) !important;
+      backdrop-filter: blur(16px) saturate(1.2) !important;
+      -webkit-backdrop-filter: blur(16px) saturate(1.2) !important;
+      border: 1px solid rgba(255, 255, 255, 0.08) !important;
+      border-radius: 12px !important;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4) !important;
+    }
+    .tp-dfwv .tp-fldv_t {
+      color: rgba(220, 225, 240, 0.9) !important;
+    }
+    .tp-lblv_l {
+      color: rgba(180, 190, 210, 0.8) !important;
+    }
+    .tp-sldv_t {
+      background: rgba(100, 140, 200, 0.3) !important;
+      border-radius: 4px !important;
+    }
+    .tp-sldv_k {
+      background: rgba(120, 160, 220, 0.7) !important;
+      border-radius: 4px !important;
+    }
+  </style>
+</head>
+<body>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

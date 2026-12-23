@@ -1,40 +1,33 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rain Simulator</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0e14" />
+  <title>비 오는 밤 · Rain Simulator</title>
+  <link rel="icon" href="data:," />
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
-    canvas { display: block; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #05070b; }
+    canvas { display: block; touch-action: none; }
 
-    /* Glassmorphism for Tweakpane */
+    #hint {
+      position: fixed; left: 50%; bottom: max(7vh, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 12px 20px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px;
+      background: rgba(12, 16, 24, .62); color: #e8ecf5; font: 500 15px/1.3 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; white-space: nowrap; pointer-events: none; transition: opacity .8s;
+    }
+    #hint.gone { opacity: 0; }
+
     .tp-dfwv {
-      background: rgba(15, 20, 30, 0.55) !important;
-      backdrop-filter: blur(16px) saturate(1.2) !important;
-      -webkit-backdrop-filter: blur(16px) saturate(1.2) !important;
-      border: 1px solid rgba(255, 255, 255, 0.08) !important;
-      border-radius: 12px !important;
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4) !important;
-    }
-    .tp-dfwv .tp-fldv_t {
-      color: rgba(220, 225, 240, 0.9) !important;
-    }
-    .tp-lblv_l {
-      color: rgba(180, 190, 210, 0.8) !important;
-    }
-    .tp-sldv_t {
-      background: rgba(100, 140, 200, 0.3) !important;
-      border-radius: 4px !important;
-    }
-    .tp-sldv_k {
-      background: rgba(120, 160, 220, 0.7) !important;
-      border-radius: 4px !important;
+      width: 288px !important; max-height: calc(100vh - 16px); overflow-y: auto; border-radius: 12px !important;
+      --tp-base-background-color: rgba(14, 18, 27, .74); --tp-base-shadow-color: rgba(0, 0, 0, .35); --tp-base-border-radius: 12px; --tp-blade-value-width: 158px;
+      --tp-base-font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+      --tp-label-foreground-color: rgba(226, 231, 243, .92); --tp-container-foreground-color: rgba(236, 240, 250, .96); --tp-container-background-color: rgba(255, 255, 255, .06);
+      --tp-input-background-color: rgba(255, 255, 255, .12); --tp-input-foreground-color: #f1f4fb; --tp-button-background-color: rgba(214, 226, 250, .88); --tp-button-foreground-color: #10151f;
     }
   </style>
 </head>
 <body>
+  <p id="hint">화면을 누르면 빗소리가 켜져요</p>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

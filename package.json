@@ -1,12 +1,19 @@
 {
   "name": "rain-simulator",
   "version": "1.0.0",
-  "description": "",
+  "description": "코드로 만드는 비: 야외 공원길과 창가 책상",
   "private": true,
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "sound": "node tools/sound/report.mjs",
+    "sound:test": "node tools/sound/selftest.mjs",
+    "shots": "node tools/shots.mjs",
+    "ablate": "node tools/ablate.mjs",
+    "check": "node tools/check.mjs",
+    "fps": "node tools/fps.mjs",
+    "test": "npm run build && npm run sound:test && npm run sound -- --check && npm run check && npm run ablate"
   },
   "type": "module",
   "dependencies": {
@@ -14,15 +21,9 @@
     "tweakpane": "^4.0.5"
   },
   "devDependencies": {
+    "esbuild": "^0.27.3",
     "playwright-core": "^1.66.1",
-    "vite": "^7.3.1",
-    "vite-plugin-glsl": "^1.5.5"
+    "vite": "^7.3.1"
   },
-  "main": "vite.config.js",
-  "directories": {
-    "doc": "docs"
-  },
-  "keywords": [],
-  "author": "",
   "license": "ISC"
 }

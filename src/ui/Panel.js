@@ -1,0 +1,41 @@
+// 조작판. 손잡이 이름과 프리셋, 켜 두기 단추.
+import { Pane } from 'tweakpane';
+
+export const DEFAULT_PRESET = 'rain';
+export const PRESETS = {
+  lightRain: { label: '가랑비', rainDensity: 0.25, windIntensity: 0.1, rainSpeed: 0.8, thunderIntensity: 0 },
+  rain: { label: '보통비', rainDensity: 0.5, windIntensity: 0.2, rainSpeed: 1.0, thunderIntensity: 0.1 },
+  heavyRain: { label: '굵은비', rainDensity: 0.7, windIntensity: 0.4, rainSpeed: 1.5, thunderIntensity: 0.3 },
+  downpour: { label: '장대비', rainDensity: 0.85, windIntensity: 0.6, rainSpeed: 2.0, thunderIntensity: 0.6 },
+  monsoon: { label: '장마비', rainDensity: 1.0, windIntensity: 0.9, rainSpeed: 2.8, thunderIntensity: 0.9 },
+};
+const KNOBS = ['rainDensity', 'windIntensity', 'rainSpeed', 'thunderIntensity'];
+
+export function createPanel(params, audio, { onReset } = {}) {
+  const pane = new Pane({ title: '비 조절' }); const list = (o) => Object.entries(o).map(([value, text]) => ({ text, value }));
+  let refreshing = false; // refresh 도 change 를 부른다. 사람이 움직인 것과 가려야 「지금 시각」이 저절로 꺼지지 않는다
+  const refresh = () => { refreshing = true; pane.refresh(); refreshing = false; };
+
+  const power = pane.addButton({ title: '소리 켜기' }); power.on('click', () => audio.toggle());
+  pane.addBinding(params, 'volume', { label: '음량', min: 0, max: 1, step: 0.01 });
+  const nap = { minutes: 0 }; const sleep = pane.addBinding(nap, 'minutes', { label: '취침 타이머', options: { 끔: 0, '15분': 15, '30분': 30, '1시간': 60, '2시간': 120 } });
+  sleep.on('change', (e) => { if (refreshing) return; audio.sleep(e.value); if (e.value && !audio.on) audio.play(); });
+  audio.onChange = () => { power.title = audio.on ? '소리 멈춤' : '소리 켜기'; if (!audio.sleepAt && nap.minutes) { nap.minutes = 0; refresh(); } };
+  pane.addBlade({ view: 'separator' });
+
+  pane.addBlade({ view: 'list', label: '장면', options: list({ outdoor: '야외', window: '창가 책상' }), value: params.sceneMode }).on('change', (e) => { params.sceneMode = e.value; });
+  pane.addBlade({ view: 'list', label: '비 종류', options: list(Object.fromEntries(Object.entries(PRESETS).map(([k, v]) => [k, v.label]))), value: DEFAULT_PRESET }).on('change', (e) => { for (const k of KNOBS) params[k] = PRESETS[e.value][k]; refresh(); });
+  pane.addBinding(params, 'rainDensity', { label: '비의 양', min: 0, max: 1, step: 0.01 });
+  pane.addBinding(params, 'rainSpeed', { label: '빗줄기 빠르기', min: 0.5, max: 3, step: 0.1 });
+  pane.addBinding(params, 'windIntensity', { label: '바람', min: 0, max: 1, step: 0.01 });
+  pane.addBinding(params, 'thunderIntensity', { label: '천둥', min: 0, max: 1, step: 0.01 });
+  pane.addBinding(params, 'dropVolume', { label: '방울 소리', min: 0, max: 1, step: 0.01 });
+  pane.addBlade({ view: 'separator' });
+
+  pane.addBinding(params, 'autoTime', { label: '지금 시각' });
+  const clock = (v) => { const m = Math.round(v * 60) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+  pane.addBinding(params, 'timeOfDay', { label: '시각', min: 0, max: 24, step: 0.25, format: clock }).on('change', () => { if (refreshing || !params.autoTime) return; params.autoTime = false; refresh(); });
+  pane.addBinding(params, 'saver', { label: '절전 (30fps)' });
+  if (matchMedia('(max-width: 720px), (max-height: 480px)').matches) pane.expanded = false;
+  return { pane, refresh, onReset };
+}

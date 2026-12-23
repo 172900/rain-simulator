@@ -1,170 +1,75 @@
 import * as THREE from 'three';
-import { setupEnvironment } from './environment/SceneSetup.js';
-import { RainSystem } from './rain/RainSystem.js';
-import { RippleSystem } from './ripple/RippleSystem.js';
 import { RainAudio } from './audio/RainAudio.js';
-import { createControlPanel, PRESETS, DEFAULT_PRESET } from './ui/ControlPanel.js';
-import { ScreenShake } from './utils/ScreenShake.js';
-import { WindowScene } from './scenes/WindowScene.js';
-import { LightningSystem } from './lightning/LightningSystem.js';
+import { Wind } from './audio/engine/wind.js';
+import { Storm } from './audio/engine/storm.js';
+import { createPanel, DEFAULT_PRESET, PRESETS } from './ui/Panel.js';
+import { OutdoorScene } from './world/OutdoorScene.js';
+import { Post } from './world/Post.js';
+import { SkyMap } from './world/SkyMap.js';
+import { Weather } from './world/Weather.js';
+import { WindowScene } from './world/WindowScene.js';
 
-// Shared params
-const params = {
-  rainDensity: 0.5,
-  windIntensity: 0.2,
-  rainSpeed: 1.0,
-  timeOfDay: new Date().getHours() + new Date().getMinutes() / 60,
-  dropVolume: 0.5,
-  thunderIntensity: PRESETS[DEFAULT_PRESET].thunderIntensity,
-  autoTime: true,
-  sceneMode: 'outdoor',
-};
+const query = new URLSearchParams(location.search);
+const seed = Number(query.get('seed') ?? Math.floor(Math.random() * 1e9)); // ?seed=숫자 를 주면 언제나 같은 비가 온다
+const hours = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
 
-// Scene
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+const { label, ...start } = PRESETS[DEFAULT_PRESET];
+const params = { ...start, dropVolume: 0.5, volume: 0.8, timeOfDay: hours(), autoTime: true, sceneMode: 'outdoor', saver: false };
 
-// Renderer
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-document.body.appendChild(renderer.domElement);
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.autoClear = false; document.body.prepend(renderer.domElement);
+const sky = new SkyMap(); const weather = new Weather(); const post = new Post(renderer); const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-// Audio
-const rainAudio = new RainAudio();
-document.addEventListener('click', () => rainAudio.start(), { once: true });
+// 소리가 켜져 있으면 돌풍과 번개는 소리 쪽이 정하고, 꺼져 있으면 화면이 같은 코드로 정한다
+const audio = new RainAudio({ seed }); const wind = new Wind(48000, seed); const storm = new Storm(seed + 1);
+const scenes = {}; let scene = null; let mode = null;
+const strike = (info) => { if (!document.hidden) scene.strike(info); };
+audio.onStrike = strike; audio.onHits = (list, late) => { if (!document.hidden) scene.hits(list, late); };
 
-// Lightning
-const lightningSystem = new LightningSystem();
-const FLASH_COLOR = new THREE.Color(0x667799);
-
-// --- Scene management ---
-let currentMode = null;
-let env = null;
-let rainSystem = null;
-let rippleSystem = null;
-let screenShake = null;
-let windowScene = null;
-
-function clearScene() {
-  // Remove all objects from scene
-  while (scene.children.length > 0) {
-    const obj = scene.children[0];
-    scene.remove(obj);
-    if (obj.geometry) obj.geometry.dispose();
-    if (obj.material) {
-      if (obj.material.dispose) obj.material.dispose();
-    }
-  }
-  scene.fog = null;
-  scene.background = null;
-
-  if (rainSystem) { rainSystem.dispose(); rainSystem = null; }
-  if (rippleSystem) { rippleSystem.dispose(); rippleSystem = null; }
-  if (windowScene) { windowScene.dispose(); windowScene = null; }
-  env = null;
-  screenShake = null;
+let quality = 1; // 느린 기기에서는 스스로 낮춘다
+function resize() {
+  const w = innerWidth; const h = innerHeight; const most = Math.min(devicePixelRatio, Math.sqrt(3.2e6 / (w * h)), 2); renderer.setPixelRatio(Math.max(0.5, most * quality)); renderer.setSize(w, h);
+  const s = renderer.getDrawingBufferSize(new THREE.Vector2()); post.resize(s.x, s.y); scene?.resize(s.x, s.y);
 }
-
-function setupOutdoor() {
-  camera.position.set(0, 8, 15);
-  camera.lookAt(0, 0, 0);
-
-  env = setupEnvironment(scene);
-  rainSystem = new RainSystem(scene);
-  rippleSystem = new RippleSystem(scene);
-  screenShake = new ScreenShake(camera);
+function show(next) {
+  mode = next; scene = scenes[next] ??= next === 'window' ? new WindowScene(sky, seed) : new OutdoorScene(sky); scene.lightning.calm = calm.matches; resize();
 }
+calm.addEventListener('change', () => { scene.lightning.calm = calm.matches; }); addEventListener('resize', resize);
 
-function setupWindow() {
-  windowScene = new WindowScene(scene, camera);
-}
+const { refresh } = createPanel(params, audio); show(params.sceneMode);
 
-function switchScene(mode) {
-  if (mode === currentMode) return;
-  clearScene();
-  currentMode = mode;
+// 처음 한 번은 화면 아무 데나 누르면 소리가 켜진다(브라우저가 저절로 켜는 것을 막는다)
+const hint = document.getElementById('hint');
+const first = (e) => { if (e.type === 'keydown' && !['Enter', ' '].includes(e.key)) return; removeEventListener('pointerdown', first); removeEventListener('keydown', first); hint.classList.add('gone'); if (!e.target.closest?.('.tp-dfwv')) audio.play(); };
+addEventListener('pointerdown', first); addEventListener('keydown', first);
+addEventListener('keydown', (e) => { if (e.key === 'm' || e.key === 'M') audio.toggle(); });
+document.addEventListener('visibilitychange', () => audio.quiet(document.hidden)); // 안 보일 때는 그림을 멈추고 소리만 잇는다
 
-  if (mode === 'outdoor') {
-    setupOutdoor();
-  } else if (mode === 'window') {
-    setupWindow();
-  }
-}
-
-// Initial scene
-switchScene('outdoor');
-
-// UI
-createControlPanel(params, switchScene);
-
-// Resize
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-});
-
-// Animation loop
 const MAX_DELTA = 0.1; // 탭을 숨겼다 돌아와도 한 번에 이만큼만 흐른다
-const timer = new THREE.Timer();
-timer.connect(document);
-let elapsed = 0;
+const timer = new THREE.Timer(); timer.connect(document); let frames = 0; let slow = 0; let shown = 0; let minute = -1;
 
-function animate(timestamp) {
-  requestAnimationFrame(animate);
+function frame(now) {
+  requestAnimationFrame(frame); if (frozen) return;
+  if (params.saver && now - shown < 1000 / 30 - 3) return; shown = now;
+  timer.update(now); const dt = Math.min(Math.max(0, timer.getDelta()), MAX_DELTA); // 첫 장면에서는 시간이 거꾸로 올 수 있다
+  if (params.sceneMode !== mode) show(params.sceneMode);
+  if (params.autoTime) { params.timeOfDay = hours(); const m = new Date().getMinutes(); if (m !== minute) { minute = m; refresh(); } }
 
-  timer.update(timestamp);
-  const delta = Math.min(timer.getDelta(), MAX_DELTA);
-  elapsed += delta;
+  const own = wind.step(params.windIntensity, dt); const live = audio.live;
+  if (!live) { const s = storm.step(dt, params.thunderIntensity); if (s) strike(s); }
+  audio.set(params); weather.update(dt, params, live ? audio.gust : own); scene.update(dt, weather);
+  draw(frames % 997, frames === 0);
 
-  // Check scene mode change
-  if (params.sceneMode !== currentMode) {
-    switchScene(params.sceneMode);
-  }
-
-  // Auto time sync
-  if (params.autoTime) {
-    const now = new Date();
-    params.timeOfDay = now.getHours() + now.getMinutes() / 60;
-  }
-
-  // Lightning system update (scene-independent)
-  lightningSystem.update(elapsed, params);
-  const flash = lightningSystem.flash;
-
-  // Trigger thunder audio
-  const thunderEvent = lightningSystem.consumeAudioEvent();
-  if (thunderEvent) {
-    rainAudio.playThunder(thunderEvent.distance);
-  }
-
-  // Update current scene
-  if (currentMode === 'outdoor') {
-    if (rainSystem) rainSystem.update(delta, params);
-    if (rippleSystem) rippleSystem.update(elapsed, delta, params);
-    if (env) {
-      env.updateTime(params.timeOfDay);
-      const stormIntensity = Math.max(0, (params.rainDensity - 0.8) / 0.2);
-      env.fog.density = 0.015 + params.rainDensity * 0.03 + stormIntensity * 0.02;
-      if (screenShake) screenShake.update(elapsed, stormIntensity);
-
-      // Lightning flash (additive on top of time-of-day)
-      if (flash > 0.01) {
-        env.ambient.intensity += flash * 3.0;
-        env.dirLight.intensity += flash * 5.0;
-        scene.background.lerp(FLASH_COLOR, flash * 0.6);
-        scene.fog.color.lerp(FLASH_COLOR, flash * 0.6);
-      }
-    }
-  } else if (currentMode === 'window') {
-    if (windowScene) windowScene.update(elapsed, delta, params, flash);
-  }
-
-  rainAudio.update(params, delta);
-  renderer.render(scene, camera);
+  // 1초쯤 이어서 50fps 를 못 넘기면 그리는 크기를 줄인다
+  frames++; if (!params.saver && frames > 90 && dt < MAX_DELTA) { slow += dt > 1 / 50 ? 1 : -0.5; slow = Math.max(0, slow); if (slow > 45 && quality > 0.5) { quality *= 0.85; slow = 0; frames = 1; resize(); } }
 }
-
-requestAnimationFrame(animate);
+// 시험용: 씨앗과 시간을 고정해 언제나 같은 한 장을 그린다(npm run shots · npm run ablate)
+function still(p = {}, { warm = 90, bolt = null, after = 0.03, hits = null, before } = {}) {
+  frozen = true; Object.assign(params, { ...start, autoTime: false, timeOfDay: 22, sceneMode: 'outdoor' }, p); scenes[params.sceneMode]?.dispose(); delete scenes[params.sceneMode]; show(params.sceneMode); weather.ready = false; weather.time = 100; before?.(scene);
+  const go = (dt) => { weather.update(dt, params, 0); scene.update(dt, weather); }; for (let i = 0; i < warm; i++) go(1 / 60);
+  if (hits) { scene.hits(hits); go(0.07); } if (bolt) { scene.strike(bolt); go(after); } draw(3, true);
+}
+function draw(n, whole) { sky.update(renderer, weather, whole); scene.render(renderer, post.main); post.last.uniforms.uExposure.value = scene.exposure; post.render(n); }
+let frozen = false;
+window.rain = { still, params, audio, weather, renderer, get scene() { return scene; }, get quality() { return quality; }, post, strike };
+requestAnimationFrame(frame);

@@ -1,0 +1,69 @@
+// 젖은 아스팔트 길. 웅덩이는 거울처럼, 나머지는 거칠게 비친다. 물결은 칸마다 방울 하나씩 떨어뜨려 만든다.
+import * as THREE from 'three';
+import { DROP_CELL, FOG, HASH, HITS, LAMPS, LIGHT, NOISE, SKY } from './chunks.js';
+
+export const PUDDLE = /* glsl */`
+// 물이 고인 정도(0~1). 물결과 튀는 물방울이 같은 식으로 웅덩이를 안다
+float puddleAt(vec2 p, float pool){ float h = fbm(p*.34 + 4., 4) + .10*vn(p*2.1); float crown = .16*smoothstep(1.2, 3.4, abs(p.x)); return smoothstep(-.022, .03, pool*.62 + .2 + crown*step(abs(p.x), 3.62) - h - .3*step(3.62, abs(p.x))); }
+`;
+
+export class Ground {
+  constructor(shared) {
+    this.uniforms = { ...shared, uMirror: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uPool: { value: 0.5 }, uAmount: { value: 0.5 }, uAmbient: { value: new THREE.Color() }, uTan: { value: new THREE.Vector2(1, 1) }, uFwd: { value: new THREE.Vector2(0, -1) } };
+    const g = new THREE.PlaneGeometry(500, 500); g.rotateX(-Math.PI / 2);
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
+      vertexShader: 'varying vec3 vW; void main(){ vec4 p = modelMatrix*vec4(position, 1.); vW = p.xyz; gl_Position = projectionMatrix*viewMatrix*p; }',
+      fragmentShader: /* glsl */`
+        varying vec3 vW; uniform sampler2D uMirror; uniform vec2 uRes, uTan, uFwd; uniform float uPool, uAmount, uTime; uniform vec3 uAmbient; uniform vec4 uHits[${HITS}];
+        ${HASH}${NOISE}${LIGHT}${SKY}${FOG}${DROP_CELL}${PUDDLE}
+        // 방울이 떨어진 자리에서 퍼지는 물결의 기울기. 지름 10cm 쯤 퍼지고 사라진다
+        vec2 rings(vec2 p, float scale, float period, float amount, int salt){
+          p *= scale; ivec2 c = ivec2(floor(p)); vec2 s = vec2(0.);
+          for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++){
+            vec4 d = dropCell(c + ivec2(x, y), uTime, period, amount, salt); vec2 o = p - d.xy; float r = length(o) + 1e-4;
+            float k = (r - d.z*1.02)*11.; float e = exp(-k*k*.55); float fade = (1. - d.z)*(1. - d.z)*smoothstep(0., .05, d.z);
+            s += o/r*sin(k*2.2)*e*fade*d.w;
+          }
+          return s;
+        }
+        void main(){
+          vec3 V = cameraPosition - vW; float dist = length(V); V /= dist; vec2 p = vW.xz;
+          float path = 1. - step(3.5, abs(p.x)); float curb = step(3.5, abs(p.x))*(1. - step(3.72, abs(p.x)));
+          float near = 1. - smoothstep(9., 24., dist); // 멀리서는 물결이 화소보다 작아 자글거린다. 그 전에 없앤다
+          float mid = 1. - smoothstep(18., 60., dist);
+          float water = puddleAt(p, uPool)*(1. - curb); float grass = step(3.72, abs(p.x));
+
+          // 바탕: 젖으면 어두워진다. 잔디 쪽은 더 어둡고 덜 비친다
+          float fine = 1. - smoothstep(5., 26., dist); float grain = mix(.5, .45*vn(p*46.) + .55*h21(floor(p*120.)), fine)*.6 + .4*fbm(p*1.7, 3); vec3 alb = mix(vec3(.040, .040, .042)*(.4 + 1.1*grain), vec3(.020, .026, .017)*(.5 + fbm(p*5., 3)), grass);
+          alb = mix(alb, vec3(.105, .102, .098)*(.7 + .5*grain), curb);
+          vec2 rough2 = (vec2(vn(p*61.), vn(p*61. + 19.)) - .5)*fine + (vec2(vn(p*3.1), vn(p*3.1 + 7.)) - .5)*.16*mid;
+          vec2 bump = rough2*mix(.13, .45, grass)*(1. - .55*curb);
+          vec2 wave = vec2(0.);
+          if (near > 0. && uAmount > .001){ wave = (rings(p, 3.2, .85, uAmount, 1) + .8*rings(p + 5.3, 4.7, .62, uAmount*.9, 2))*near; }
+          if (near > 0.) for (int i = 0; i < ${HITS}; i++){ vec4 h = uHits[i]; if (h.w <= 0.) continue; vec2 o = p - h.xy; float r = length(o) + 1e-4, k = (r - h.z*.42)*26.; wave += o/r*sin(k*2.)*exp(-k*k*.35)*max(0., 1. - h.z*1.3)*smoothstep(0., .03, h.z)*h.w*1.5; }
+          vec2 wind = (vec2(vn(p*6. + uTime*vec2(1.6, .7)), vn(p*6. - uTime*vec2(.9, 1.3) + 8.)) - .5)*.02*mid; // 바람에 이는 잔물결
+          vec2 n2 = mix(bump + wave*.05, wave*.21 + wind, water); vec3 N = normalize(vec3(n2.x, 1., n2.y));
+          float rough = mix(mix(.21, .6, grass), .03 + .07*(1. - near), water);
+
+          // 반사: 비친 그림을 물결만큼 밀어 읽고, 거칠면 위아래로 길게 번지게 읽는다
+          float nv = max(dot(N, V), 0.); float fr = .02 + .98*pow(1. - nv, 5.); vec2 uv = gl_FragCoord.xy/uRes;
+          vec2 right = vec2(-uFwd.y, uFwd.x); vec2 tilt = vec2(dot(n2, right), dot(n2, uFwd)); vec2 push = tilt/uTan*vec2(.75, .9);
+          float spread = rough*rough*2.4 + rough*.09; float lod = max(0., log2(rough*rough*uRes.y*.10)); vec3 mir = vec3(0.); float ws = 0.;
+          for (int i = -3; i <= 3; i++){ float t = float(i)/3.; float w = exp(-t*t*1.5); vec2 q = uv + push + vec2(0., t*spread); q = clamp(q, .002, .998); mir += textureLod(uMirror, q, lod).rgb*w; ws += w; }
+          mir /= ws; mir = min(mir, vec3(20.));
+          vec3 col = alb*(uAmbient + uFlashColor*uFlash*.5) + mir*fr*mix(mix(1.15, .16, grass), 1.25, water);
+
+          // 가로등이 젖은 바닥을 비춘다
+          for (int i = 0; i < ${LAMPS}; i++){
+            vec3 L = uLampPos[i] - vW; float d2 = dot(L, L); L /= sqrt(d2); vec3 H = normalize(L + V); float nh = max(dot(N, H), 0.), nl = max(dot(N, L), 0.);
+            float a = max(rough*rough, .012), a2 = a*a, q = nh*nh*(a2 - 1.) + 1.; float D = a2/(3.1416*q*q), vis = .25/max(mix(nl*nv, .5*(nl + nv), a), .03);
+            float cone = smoothstep(-.1, .55, L.y); // 갓이 위와 옆을 가린다
+            col += uLampColor[i]*cone/(d2 + .6)*nl*(alb*1.5 + (1. - water)*mix(1., .15, grass)*min(D*vis*fr, 5.));
+          }
+          gl_FragColor = vec4(fogged(col, dist), 1.);
+        }`,
+    }));
+    this.mesh.frustumCulled = false;
+  }
+}

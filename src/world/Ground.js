@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { DROP_CELL, FOG, HASH, HITS, LAMPS, LIGHT, NOISE, SKY } from './chunks.js';
 
 export const PUDDLE = /* glsl */`
-// 물이 고인 정도(0~1). 물결과 튀는 물방울이 같은 식으로 웅덩이를 안다
-float puddleAt(vec2 p, float pool){ float h = fbm(p*.34 + 4., 4) + .10*vn(p*2.1); float crown = .16*smoothstep(1.2, 3.4, abs(p.x)); return smoothstep(-.022, .03, pool*.62 + .2 + crown*step(abs(p.x), 3.62) - h - .3*step(3.62, abs(p.x))); }
+// 물이 고인 정도(0~1). 잔디에는 고이지 않는다. 물결과 튀는 물방울이 같은 식으로 웅덩이를 안다
+float puddleAt(vec2 p, float pool){ float h = fbm(p*.34 + 4., 4) + .10*vn(p*2.1); float crown = .16*smoothstep(1.2, 3.4, abs(p.x)); return smoothstep(-.022, .03, pool*.62 + .2 + crown*step(abs(p.x), 3.62) - h - 2.*step(3.62, abs(p.x))); }
 `;
 
 export class Ground {
@@ -36,7 +36,7 @@ export class Ground {
 
           // 바탕: 젖으면 어두워진다. 잔디 쪽은 더 어둡고 덜 비친다
           float fine = 1. - smoothstep(5., 26., dist); float grain = mix(.5, .45*vn(p*46.) + .55*h21(floor(p*120.)), fine)*.6 + .4*fbm(p*1.7, 3); vec3 alb = mix(vec3(.040, .040, .042)*(.4 + 1.1*grain), vec3(.020, .026, .017)*(.5 + fbm(p*5., 3)), grass);
-          alb = mix(alb, vec3(.105, .102, .098)*(.7 + .5*grain), curb);
+          float side = abs(p.x); alb = mix(alb, vec3(.066, .065, .063)*(.55 + .7*grain), curb); alb *= 1. - .75*smoothstep(.05, .0, abs(side - 3.5))*mid - .5*smoothstep(.10, .0, side - 3.72)*step(3.72, side)*mid; // 연석과 길이 만나는 어두운 틈
           vec2 rough2 = (vec2(vn(p*61.), vn(p*61. + 19.)) - .5)*fine + (vec2(vn(p*3.1), vn(p*3.1 + 7.)) - .5)*.16*mid;
           vec2 bump = rough2*mix(.13, .45, grass)*(1. - .55*curb);
           vec2 wave = vec2(0.);

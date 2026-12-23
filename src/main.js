@@ -65,11 +65,12 @@ function frame(now) {
 }
 // 시험용: 씨앗과 시간을 고정해 언제나 같은 한 장을 그린다(npm run shots · npm run ablate)
 function still(p = {}, { warm = 90, bolt = null, after = 0.03, hits = null, before } = {}) {
-  frozen = true; Object.assign(params, { ...start, autoTime: false, timeOfDay: 22, sceneMode: 'outdoor' }, p); scenes[params.sceneMode]?.dispose(); delete scenes[params.sceneMode]; show(params.sceneMode); weather.ready = false; weather.time = 100; before?.(scene);
+  frozen = true; Object.assign(params, { ...start, autoTime: false, timeOfDay: 22, sceneMode: 'outdoor' }, p); scenes[params.sceneMode]?.dispose(); delete scenes[params.sceneMode]; show(params.sceneMode); Object.assign(weather, new Weather(), { time: 100 }); before?.(scene);
   const go = (dt) => { weather.update(dt, params, 0); scene.update(dt, weather); }; for (let i = 0; i < warm; i++) go(1 / 60);
   if (hits) { scene.hits(hits); go(0.07); } if (bolt) { scene.strike(bolt); go(after); } draw(3, true);
 }
 function draw(n, whole) { sky.update(renderer, weather, whole); scene.render(renderer, post.main); post.last.uniforms.uExposure.value = scene.exposure; post.render(n); }
 let frozen = false;
-window.rain = { still, params, audio, weather, renderer, get scene() { return scene; }, get quality() { return quality; }, post, strike };
+const step = (dt) => { weather.update(dt, params, 0); scene.update(dt, weather); draw(3); };
+window.rain = { still, step, params, audio, weather, renderer, get scene() { return scene; }, get quality() { return quality; }, post, strike };
 requestAnimationFrame(frame);

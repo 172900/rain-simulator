@@ -23,7 +23,7 @@ export class Lightning {
       vertexShader: /* glsl */`attribute vec3 aTo, aInfo; uniform float uPixel, uAspect; varying vec3 vI; varying float vHigh;
         void main(){ vec4 a = projectionMatrix*viewMatrix*vec4(position, 1.), b = projectionMatrix*viewMatrix*vec4(aTo, 1.); vec2 k = vec2(uAspect, 1.); vec2 d = normalize((b.xy/b.w - a.xy/a.w)*k*(aInfo.z > 1.5 ? -1. : 1.) + 1e-6);
           float wide = (aInfo.y > .5 ? 2.6 : 1.5)*${(1 / 540).toFixed(6)}; vI = vec3(aInfo.x, aInfo.y, position.y); a.xy += vec2(-d.y, d.x)/k*aInfo.x*wide*a.w; gl_Position = a; vHigh = position.y; }`,
-      fragmentShader: /* glsl */`varying vec3 vI; uniform float uBolt, uBranch, uCloudY; ${SKY} void main(){ float e = 1. - vI.x*vI.x; float hide = 1. - smoothstep(.62, 1.05, vI.z/uCloudY); gl_FragColor = vec4(vec3(.72, .8, 1.)*(vI.y > .5 ? uBolt*46. : uBranch*13.)*e*hide, 1.); }`,
+      fragmentShader: /* glsl */`varying vec3 vI; uniform float uBolt, uBranch, uCloudY; ${SKY} void main(){ float e = 1. - vI.x*vI.x; float hide = (1. - smoothstep(.62, 1.05, vI.z/uCloudY))*smoothstep(4., 38., vI.z); gl_FragColor = vec4(vec3(.72, .8, 1.)*(vI.y > .5 ? uBolt*46. : uBranch*13.)*e*hide, 1.); }`,
     }));
     this.uniforms.uCloudY = { value: 170 }; this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 3;
   }

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>빗소리 듣기 비교</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;--bg:#12161b;--card:#1b2128;--line:#2c353f;--text:#e8edf2;--dim:#9aa7b4;--on:#7cc4ff;--pick:#ffd479}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+main{max-width:720px;margin:0 auto;padding:28px 20px 80px}h1{font-size:22px;margin:0 0 4px}p{margin:0;color:var(--dim)}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--on);outline-offset:2px}button:disabled{opacity:.4;cursor:default}
+.steps{display:flex;gap:8px;margin:20px 0 16px}.steps button{flex:1}.steps [aria-current=true]{border-color:var(--on);color:var(--on)}
+.real{width:100%;text-align:left;margin-bottom:10px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.clip{height:74px;font-size:24px;font-weight:600;position:relative}.clip small{display:block;font-size:12px;font-weight:400;color:var(--pick);height:16px;line-height:16px}
+.play{border-color:var(--on);background:#17304a}.box{margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:14px;min-height:172px}
+.box b{font-size:17px}.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chips button{border-radius:99px;padding:6px 13px}.chips [aria-pressed=true]{background:#4a2b2b;border-color:#e08c8c}
+.best{margin-top:14px;width:100%}.best[aria-pressed=true]{background:#4b3d18;border-color:var(--pick);color:var(--pick)}
+.row{display:flex;gap:12px;align-items:center;margin-top:16px}.row input{flex:1;accent-color:var(--on)}.next{border-color:var(--on)}
+pre{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;font:inherit;margin:14px 0}[hidden]{display:none!important}
+@media(max-width:480px){.grid{grid-template-columns:repeat(2,1fr)}}
+</style>
+<main>
+<h1>어느 것이 가장 비 같나요?</h1>
+<p>버튼을 누르면 끊김 없이 바뀝니다. 음량은 모두 같고 순서는 섞었습니다. 바람과 천둥은 껐습니다.</p>
+<div id="test">
+  <div class="steps" id="steps"></div>
+  <button class="real" id="real"></button>
+  <div class="grid" id="grid"></div>
+  <div class="box" id="box"></div>
+  <div class="row"><button id="stop">멈춤</button><label for="vol">크기</label><input id="vol" type="range" min="0" max="1" step="0.01" value="0.9"><button class="next" id="next"></button></div>
+  <p id="hint" style="margin-top:12px">글자 키 A~F, 실제 비는 R, 멈춤은 스페이스로도 됩니다.</p>
+</div>
+<div id="end" hidden><p style="margin-top:20px"></p><b>고른 결과입니다. 복사해서 보내 주세요.</b><pre id="text"></pre><div class="row"><button id="copy" class="next">복사</button><button id="back">다시 듣기</button><button id="reset">처음부터</button></div><p id="credits" style="margin-top:20px;font-size:13px"></p></div>
+</main>
+<script>
+const DATA = /*DATA*/;
+const FLAWS = ['지직거림', '웅웅거림', '물방울이 튄다', '단조롭다', '너무 날카롭다', '먹먹하다'];
+const KEY = 'rain-listen-' + DATA.round, $ = (id) => document.getElementById(id), LET = 'ABCDEFGH';
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+const shuffle = (n) => { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const fresh = () => ({ at: 0, scenes: DATA.scenes.map((s) => ({ order: shuffle(s.clips.length), best: null, flaws: {}, heard: {} })) });
+let S = load() ?? fresh(), ctx, master, live = null, now = null, busy = 0;
+const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
+
+async function open(k) { // 장면의 소리를 모두 풀어 한꺼번에 돌려 두고, 크기만 바꿔 가며 듣는다
+  if (live?.k === k) return live;
+  const my = ++busy; const s = DATA.scenes[k]; const list = [s.real, ...s.clips];
+  const bufs = await Promise.all(list.map((c) => ctx.decodeAudioData(bytes(c.data))));
+  if (my !== busy) return null;
+  shut(); const t = ctx.currentTime + 0.06;
+  const gains = bufs.map((b) => { const n = ctx.createBufferSource(); const g = ctx.createGain(); n.buffer = b; n.loop = true; n.loopStart = DATA.pad; n.loopEnd = DATA.pad + DATA.loop; g.gain.value = 0; n.connect(g).connect(master); n.start(t, DATA.pad); return { n, g: g.gain }; });
+  return (live = { k, gains });
+}
+function shut() { if (!live) return; for (const { n, g } of live.gains) { g.setTargetAtTime(0, ctx.currentTime, 0.02); n.stop(ctx.currentTime + 0.2); } live = null; }
+async function play(i) { // i: 0 은 실제 비, 1부터는 섞인 순서의 버튼
+  if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' }); master = ctx.createGain(); master.gain.value = $('vol').value ** 2; master.connect(ctx.destination); window.__listen = { ctx, master }; }
+  ctx.resume(); now = i; const st = S.scenes[S.at]; if (i) st.heard[st.order[i - 1]] = 1; draw();
+  const l = await open(S.at); if (!l || now !== i) return;
+  const real = i ? st.order[i - 1] + 1 : 0; const t = ctx.currentTime;
+  l.gains.forEach(({ g }, j) => { const to = j === real ? 1 : 0; const from = g.value; if (from === to) return; g.cancelScheduledValues(t); const c = Float32Array.from({ length: 17 }, (_, q) => { const a = (q / 16) * Math.PI / 2; return to ? Math.max(from, Math.sin(a)) : from * Math.cos(a); }); g.setValueCurveAtTime(c, t, 0.06); });
+}
+function stop() { if (now === null) return; now = null; busy++; shut(); draw(); }
+function go(k) { stop(); S.at = k; save(); draw(); }
+
+function draw() {
+  const k = S.at; const s = DATA.scenes[k]; const st = S.scenes[k]; if (!s) return finish();
+  $('test').hidden = false; $('end').hidden = true;
+  $('steps').innerHTML = ''; DATA.scenes.forEach((x, i) => { const b = document.createElement('button'); b.textContent = `${i + 1}. ${x.label}${S.scenes[i].best !== null ? ' ✓' : ''}`; b.setAttribute('aria-current', i === k); b.onclick = () => go(i); $('steps').append(b); });
+  $('real').textContent = `${now === 0 ? '♪ ' : ''}실제 비 (녹음, 기준) — ${s.real.note}`; $('real').className = `real${now === 0 ? ' play' : ''}`; $('real').onclick = () => (now === 0 ? stop() : play(0));
+  $('grid').innerHTML = ''; st.order.forEach((c, i) => { const b = document.createElement('button'); b.className = `clip${now === i + 1 ? ' play' : ''}`; b.append(LET[i]); const m = document.createElement('small'); const f = st.flaws[c]?.length; m.textContent = [st.best === c ? '★ 가장 비 같다' : '', f ? `거슬림 ${f}` : '', !f && st.best !== c && st.heard[c] ? '들음' : ''].filter(Boolean).join(' · '); b.append(m); b.onclick = () => (now === i + 1 ? stop() : play(i + 1)); $('grid').append(b); });
+  const box = $('box'); box.innerHTML = '';
+  if (now) {
+    const c = st.order[now - 1]; const h = document.createElement('b'); h.textContent = `${LET[now - 1]} 에서 거슬리는 점`; const chips = document.createElement('div'); chips.className = 'chips';
+    for (const f of FLAWS) { const b = document.createElement('button'); const on = st.flaws[c]?.includes(f); b.textContent = f; b.setAttribute('aria-pressed', !!on); b.onclick = () => { st.flaws[c] = on ? st.flaws[c].filter((x) => x !== f) : [...(st.flaws[c] ?? []), f]; save(); draw(); }; chips.append(b); }
+    const best = document.createElement('button'); best.className = 'best'; best.setAttribute('aria-pressed', st.best === c); best.textContent = st.best === c ? `★ ${LET[now - 1]} 를 골랐습니다` : `${LET[now - 1]} 가 가장 비 같다`; best.onclick = () => { st.best = st.best === c ? null : c; save(); draw(); };
+    box.append(h, chips, best);
+  } else { const p = document.createElement('p'); p.textContent = now === 0 ? '실제 비를 듣는 중입니다. 다른 글자를 눌러 견주어 보세요.' : '먼저 「실제 비」를 듣고, 글자 버튼을 하나씩 눌러 보세요. 듣는 동안 여기에 고르는 단추가 나옵니다.'; box.append(p); }
+  $('next').textContent = k < DATA.scenes.length - 1 ? '다음 장면' : '결과 보기'; $('next').onclick = () => go(k + 1);
+}
+function finish() {
+  $('test').hidden = true; $('end').hidden = false; const lines = [`빗소리 듣기 결과 (${DATA.round})`];
+  DATA.scenes.forEach((s, k) => { const st = S.scenes[k]; lines.push('', `■ ${s.label}`, `가장 비 같은 것: ${st.best === null ? '안 고름' : s.clips[st.best].name}`); st.order.forEach((c, i) => lines.push(`${LET[i]} = ${s.clips[c].name}${st.flaws[c]?.length ? ` / 거슬림: ${st.flaws[c].join(', ')}` : ''}${st.heard[c] ? '' : ' (안 들음)'}`)); });
+  $('text').textContent = lines.join('\n'); $('credits').textContent = DATA.credits;
+}
+$('stop').onclick = stop; $('vol').oninput = (e) => { if (master) master.gain.setTargetAtTime(e.target.value ** 2, ctx.currentTime, 0.02); };
+$('back').onclick = () => go(0); $('reset').onclick = () => { S = fresh(); save(); draw(); };
+$('copy').onclick = async () => { const t = $('text').textContent; try { await navigator.clipboard.writeText(t); } catch { const r = document.createRange(); r.selectNodeContents($('text')); const q = getSelection(); q.removeAllRanges(); q.addRange(r); document.execCommand('copy'); } $('copy').textContent = '복사했습니다'; setTimeout(() => ($('copy').textContent = '복사'), 1500); };
+addEventListener('keydown', (e) => { if (e.metaKey || e.ctrlKey || e.altKey || $('test').hidden) return; const i = LET.indexOf(e.key.toUpperCase()); if (i >= 0 && i < DATA.scenes[S.at].clips.length) play(i + 1); else if (e.key.toUpperCase() === 'R') play(0); else if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); stop(); } });
+draw();
+</script>
+</html>

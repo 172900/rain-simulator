@@ -1,10 +1,10 @@
 // 다 만든 파일을 더블클릭한 것처럼(file://) 열고 사람이 하는 대로 눌러 본다. 소리는 음소거로 돌려 바깥으로 나가지 않는다.
 import { pathToFileURL } from 'node:url'; import path from 'node:path';
-import { launch } from './lib/browser.mjs';
+import { launch, launchWebkit, SILENT } from './lib/browser.mjs';
 
-const file = path.resolve(process.argv[2] ?? 'dist/rain-simulator.html'); let bad = 0;
+const file = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'dist/rain-simulator.html'); const safari = process.argv.includes('--webkit'); let bad = 0;
 const ok = (name, pass, more = '') => { if (!pass) bad++; console.log(`${pass ? '통과' : '실패'}  ${name}${more ? `  (${more})` : ''}`); };
-const browser = await launch(); const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }); const page = await ctx.newPage(); const errors = []; const outside = [];
+const browser = await (safari ? launchWebkit() : launch()); const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }); await ctx.addInitScript(SILENT); const page = await ctx.newPage(); const errors = []; const outside = [];
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 200)); }); page.on('pageerror', (e) => errors.push(e.message));
 page.on('request', (r) => { if (!/^(file|data|blob):/.test(r.url())) outside.push(r.url()); });
 await page.goto(pathToFileURL(file).href + '?seed=5'); await page.waitForFunction('window.rain?.scene'); await page.waitForTimeout(600);
@@ -27,6 +27,12 @@ await row('장면').locator('select').selectOption({ label: '창가 책상' }); 
 const n0 = await get('rain.scene.drops.list.length'); await wait(700); ok('유리 방울이 쌓인다', n0 > 50, `${n0}개`);
 const hits = await page.evaluate(async () => { let n = 0; const f = rain.scene.hits.bind(rain.scene); rain.scene.hits = (l, d) => { n += l.length; f(l, d); }; await new Promise((r) => setTimeout(r, 4000)); return n; }); ok('들린 방울이 유리에 붙는다', hits > 0, `4초에 ${hits}개`);
 await page.evaluate(() => rain.strike({ seed: 3, distance: 800, azimuth: 3, strokes: [0, 0.07], power: 1 })); await wait(40); ok('번개가 치면 밝아진다', (await get('rain.scene.lightning.level')) > 0.05);
+const storm = await page.evaluate(async () => { const g = rain.scene.lightning; let ups = 0; let was = 0; const end = performance.now() + 1000; let i = 0; while (performance.now() < end) { rain.strike({ seed: ++i, distance: 700, azimuth: 3, strokes: [0, 0.05, 0.1], power: 1 }); await new Promise((r) => requestAnimationFrame(r)); if (g.bolt > was + 0.05) ups++; was = g.bolt; } return ups; });
+ok('번개를 쏟아부어도 1초에 세 번까지만 번쩍인다', storm <= 3, `${storm}번`);
+// 화면 스레드를 2초 동안 멈춰 두고, 그동안 소리 스레드에서 끊긴 토막이 있는지 센다
+const gap = await page.evaluate(async () => { const c = rain.audio.ctx; const code = 'registerProcessor("rec", class extends AudioWorkletProcessor{constructor(){super();this.n=0;this.q=0;this.port.onmessage=()=>this.port.postMessage([this.n,this.q])}process(i){const x=i[0][0];let s=0;if(x)for(const v of x)s+=v*v;this.n++;if(s<1e-9)this.q++;return true}})'; await c.audioWorklet.addModule('data:text/javascript,' + encodeURIComponent(code)); const n = new AudioWorkletNode(c, 'rec', { numberOfOutputs: 0 }); rain.audio.gain.connect(n); await new Promise((r) => setTimeout(r, 100)); const t = performance.now(); while (performance.now() - t < 2000); const r = await new Promise((k) => { n.port.onmessage = (e) => k(e.data); n.port.postMessage(0); }); rain.audio.gain.disconnect(n); return [(r[0] * 128) / c.sampleRate, r[1]]; });
+ok('화면이 2초 멈춰도 소리는 끊기지 않는다', gap[0] > 1.9 && gap[1] === 0, `${gap[0].toFixed(1)}초 동안 빈 토막 ${gap[1]}개`);
+await page.emulateMedia({ reducedMotion: 'reduce' }); await wait(1200); await page.evaluate(() => rain.strike({ seed: 9, distance: 700, azimuth: 3, strokes: [0, 0.07, 0.14], power: 1 })); let most = 0; for (let i = 0; i < 12; i++) { await wait(50); most = Math.max(most, await get('rain.scene.lightning.level')); } ok('움직임 줄이기 설정이면 번개가 어둡고 느리다', most > 0.01 && most < 0.35, `가장 밝을 때 ${most.toFixed(2)}`); await page.emulateMedia({ reducedMotion: 'no-preference' });
 await page.keyboard.press('m'); await wait(900); ok('M 을 누르면 멈춘다', await get('!rain.audio.on && rain.audio.ctx.state === "suspended"'));
 await page.getByRole('button', { name: '소리 켜기' }).click(); await wait(500); ok('단추로 다시 켠다', await get('rain.audio.on'));
 await row('취침 타이머').locator('select').selectOption({ label: '15분' }); await wait(100); ok('취침 타이머가 걸린다', await get('Math.abs(rain.audio.sleepAt - Date.now() - 15 * 60000) < 3000'));

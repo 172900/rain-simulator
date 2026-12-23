@@ -3,7 +3,7 @@ import { setupEnvironment } from './environment/SceneSetup.js';
 import { RainSystem } from './rain/RainSystem.js';
 import { RippleSystem } from './ripple/RippleSystem.js';
 import { RainAudio } from './audio/RainAudio.js';
-import { createControlPanel } from './ui/ControlPanel.js';
+import { createControlPanel, PRESETS, DEFAULT_PRESET } from './ui/ControlPanel.js';
 import { ScreenShake } from './utils/ScreenShake.js';
 import { WindowScene } from './scenes/WindowScene.js';
 import { LightningSystem } from './lightning/LightningSystem.js';
@@ -15,7 +15,7 @@ const params = {
   rainSpeed: 1.0,
   timeOfDay: new Date().getHours() + new Date().getMinutes() / 60,
   dropVolume: 0.5,
-  thunderIntensity: 0.5,
+  thunderIntensity: PRESETS[DEFAULT_PRESET].thunderIntensity,
   autoTime: true,
   sceneMode: 'outdoor',
 };
@@ -108,13 +108,17 @@ window.addEventListener('resize', () => {
 });
 
 // Animation loop
-const clock = new THREE.Clock();
+const MAX_DELTA = 0.1; // 탭을 숨겼다 돌아와도 한 번에 이만큼만 흐른다
+const timer = new THREE.Timer();
+timer.connect(document);
+let elapsed = 0;
 
-function animate() {
+function animate(timestamp) {
   requestAnimationFrame(animate);
 
-  const delta = clock.getDelta();
-  const elapsed = clock.getElapsedTime();
+  timer.update(timestamp);
+  const delta = Math.min(timer.getDelta(), MAX_DELTA);
+  elapsed += delta;
 
   // Check scene mode change
   if (params.sceneMode !== currentMode) {
@@ -139,7 +143,7 @@ function animate() {
 
   // Update current scene
   if (currentMode === 'outdoor') {
-    if (rainSystem) rainSystem.update(elapsed, params);
+    if (rainSystem) rainSystem.update(delta, params);
     if (rippleSystem) rippleSystem.update(elapsed, delta, params);
     if (env) {
       env.updateTime(params.timeOfDay);
@@ -156,11 +160,11 @@ function animate() {
       }
     }
   } else if (currentMode === 'window') {
-    if (windowScene) windowScene.update(elapsed, params, flash);
+    if (windowScene) windowScene.update(elapsed, delta, params, flash);
   }
 
-  rainAudio.update(params);
+  rainAudio.update(params, delta);
   renderer.render(scene, camera);
 }
 
-animate();
+requestAnimationFrame(animate);

@@ -130,7 +130,7 @@ export class WindowScene {
       new THREE.CylinderGeometry(0.22, 0.2, 0.45, 16),
       mugMat
     );
-    mugBody.position.set(2.5, -0.05, 1.8);
+    mugBody.position.set(1.6, -0.215, 1.8);
     scene.add(mugBody);
     this.objects.push(mugBody);
 
@@ -143,7 +143,7 @@ export class WindowScene {
       new THREE.TorusGeometry(0.12, 0.03, 8, 12, Math.PI),
       handleMat
     );
-    handle.position.set(2.72, -0.05, 1.8);
+    handle.position.set(1.82, -0.215, 1.8);
     handle.rotation.y = Math.PI / 2;
     handle.rotation.z = Math.PI / 2;
     scene.add(handle);
@@ -154,7 +154,7 @@ export class WindowScene {
       new THREE.CircleGeometry(0.19, 16),
       new THREE.MeshBasicMaterial({ color: 0x2a1a0a })
     );
-    liquid.position.set(2.5, 0.17, 1.8);
+    liquid.position.set(1.6, 0.005, 1.8);
     liquid.rotation.x = -Math.PI / 2;
     scene.add(liquid);
     this.objects.push(liquid);
@@ -165,8 +165,8 @@ export class WindowScene {
     const steamLifes = new Float32Array(steamCount);
     const steamSeeds = new Float32Array(steamCount);
     for (let i = 0; i < steamCount; i++) {
-      steamPositions[i * 3] = 2.5 + (Math.random() - 0.5) * 0.15;
-      steamPositions[i * 3 + 1] = 0.2;
+      steamPositions[i * 3] = 1.6 + (Math.random() - 0.5) * 0.15;
+      steamPositions[i * 3 + 1] = 0.035;
       steamPositions[i * 3 + 2] = 1.8 + (Math.random() - 0.5) * 0.15;
       steamLifes[i] = Math.random();
       steamSeeds[i] = Math.random();
@@ -215,10 +215,10 @@ export class WindowScene {
 
     // Camera: first person at desk
     this.camera.position.set(0, 1.2, 4.5);
-    this.camera.lookAt(0, 3.5, -1);
+    this.camera.lookAt(0, 1.2, -1);
   }
 
-  update(elapsed, params, lightningFlash) {
+  update(elapsed, delta, params, lightningFlash) {
     this.glassUniforms.uTime.value = elapsed;
     this.glassUniforms.uDensity.value = params.rainDensity;
     this.glassUniforms.uWind.value = params.windIntensity;
@@ -231,7 +231,7 @@ export class WindowScene {
 
     // Animate background rain falling
     for (let i = 0; i < this.bgRainPositions.length / 3; i++) {
-      this.bgRainPositions[i * 3 + 1] -= 0.08 * params.rainSpeed;
+      this.bgRainPositions[i * 3 + 1] -= 4.8 * params.rainSpeed * delta;
       if (this.bgRainPositions[i * 3 + 1] < -1) {
         this.bgRainPositions[i * 3 + 1] = 15;
       }

@@ -43,15 +43,15 @@ vec2 flowDrop(vec2 uv, float seed, float time, float wind) {
   // Drop head
   float radius = 0.004 + hash1(seed + 3.0) * 0.004;
   float d = length(uv - center);
-  float drop = smoothstep(radius, radius * 0.15, d);
+  float drop = 1.0 - smoothstep(radius * 0.15, radius, d);
 
   // Thin trail behind
   vec2 diff = uv - center;
   float trailLen = 0.02 + t * 0.08;
   float trailWidth = radius * 1.2;
-  float trail = smoothstep(trailWidth, 0.0, abs(diff.x)) *
+  float trail = (1.0 - smoothstep(0.0, trailWidth, abs(diff.x))) *
                 smoothstep(0.0, trailLen * 0.2, diff.y) *
-                smoothstep(trailLen, trailLen * 0.5, diff.y) * 0.4;
+                (1.0 - smoothstep(trailLen * 0.5, trailLen, diff.y)) * 0.4;
 
   float shape = max(drop, trail);
   float distort = drop * radius * 5.0;
@@ -68,7 +68,7 @@ vec2 staticDrop(vec2 uv, float seed) {
   center.y -= mod(hash1(seed + 4.0) * 0.5 + 0.001, 0.05);
 
   float d = length(uv - center);
-  float drop = smoothstep(radius, radius * 0.1, d);
+  float drop = 1.0 - smoothstep(radius * 0.1, radius, d);
 
   float distort = drop * radius * 4.0;
   return vec2(distort, drop * 0.5);

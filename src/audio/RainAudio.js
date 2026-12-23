@@ -1,3 +1,25 @@
+// 1km 를 기준으로 한 천둥 크기. 식의 모양은 hold-please(MIT) 를 따랐다
+function thunderLevel(dist) {
+  return Math.pow((1 + dist / 300) / (1 + 1000 / 300), -0.9);
+}
+
+const LIMITER_RANGE = 4; // 막이가 받아 주는 최대 크기(+12dBFS)
+const DROP_LOOKAHEAD = 0.12; // 방울을 몇 초 앞서 예약하나
+
+function createLimiterCurve() {
+  const n = 4097;
+  const curve = new Float32Array(n);
+  const knee = 0.5;
+  const ceil = 0.944; // -0.5dBFS
+  for (let i = 0; i < n; i++) {
+    const x = ((i / (n - 1)) * 2 - 1) * LIMITER_RANGE;
+    const a = Math.abs(x);
+    const y = a <= knee ? a : knee + (ceil - knee) * Math.tanh((a - knee) / (ceil - knee));
+    curve[i] = Math.sign(x) * y;
+  }
+  return curve;
+}
+
 export class RainAudio {
   constructor() {
     this.ctx = null;
@@ -7,7 +29,7 @@ export class RainAudio {
     this.prevDropVol = -1;
     this.prevSpeed = -1;
     this.prevScene = null;
-    this.dropAccumulator = 0;
+    this.nextDropAt = 0;
     this.lfoPhase = 0;
     this.currentSpeed = 1.0;
   }
@@ -22,7 +44,17 @@ export class RainAudio {
     //  Master bus: occlusion filter for indoor/outdoor switching
     // ============================================================
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = 1.0;
+    // 첫 소리가 갑자기 나지 않게 1.5초에 걸쳐 키운다
+    this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
+    this.masterGain.gain.linearRampToValueAtTime(1, this.ctx.currentTime + 1.5);
+
+    // 출력 막이: -6dB 까지는 그대로 두고 그 위만 tanh 로 눌러 -0.5dBFS 를 넘지 않게 한다
+    this.limiterIn = this.ctx.createGain();
+    this.limiterIn.gain.value = 1 / LIMITER_RANGE;
+    this.limiter = this.ctx.createWaveShaper();
+    this.limiter.curve = createLimiterCurve();
+    this.limiterIn.connect(this.limiter);
+    this.limiter.connect(this.ctx.destination);
 
     // Low-pass filter simulating sound through glass/walls
     this.occlusionFilter = this.ctx.createBiquadFilter();
@@ -39,10 +71,10 @@ export class RainAudio {
     // Master routing: masterGain -> occlusionFilter -> destination
     //                 masterGain -> convolver -> reverbGain -> destination
     this.masterGain.connect(this.occlusionFilter);
-    this.occlusionFilter.connect(this.ctx.destination);
+    this.occlusionFilter.connect(this.limiterIn);
     this.masterGain.connect(this.indoorConvolver);
     this.indoorConvolver.connect(this.indoorReverbGain);
-    this.indoorReverbGain.connect(this.ctx.destination);
+    this.indoorReverbGain.connect(this.limiterIn);
 
     // ============================================================
     //  Rain noise layers (routed to masterGain)
@@ -265,32 +297,31 @@ export class RainAudio {
   //  Granular drop spawning — 3 types
   // ============================================================
 
-  spawnDrop() {
+  spawnDrop(at) {
     const isIndoor = this.currentScene === 'window';
     if (isIndoor) {
       // Indoor: glass taps + surface drops
       const r = Math.random();
       if (r < 0.5) {
-        this.spawnGlassTap();
+        this.spawnGlassTap(at);
       } else if (r < 0.85) {
-        this.spawnSurfaceDrop();
+        this.spawnSurfaceDrop(at);
       } else {
-        this.spawnTinDrop();
+        this.spawnTinDrop(at);
       }
     } else {
       // Outdoor: surface + tin
       if (Math.random() < 0.7) {
-        this.spawnSurfaceDrop();
+        this.spawnSurfaceDrop(at);
       } else {
-        this.spawnTinDrop();
+        this.spawnTinDrop(at);
       }
     }
   }
 
   // Surface impact — noise burst "팟팟"
-  spawnSurfaceDrop() {
+  spawnSurfaceDrop(now) {
     const ctx = this.ctx;
-    const now = ctx.currentTime;
     const sp = this.currentSpeed; // 0.5 ~ 3.0
     const spN = (sp - 0.5) / 2.5; // normalized 0~1
     const duration = (0.015 + Math.random() * 0.025) / (0.8 + spN * 0.6);
@@ -324,9 +355,8 @@ export class RainAudio {
   }
 
   // Hard surface — sharp "틱틱"
-  spawnTinDrop() {
+  spawnTinDrop(now) {
     const ctx = this.ctx;
-    const now = ctx.currentTime;
     const sp = this.currentSpeed;
     const spN = (sp - 0.5) / 2.5;
 
@@ -360,9 +390,8 @@ export class RainAudio {
   }
 
   // Glass tap — resonant clear "딱딱" (indoor only)
-  spawnGlassTap() {
+  spawnGlassTap(now) {
     const ctx = this.ctx;
-    const now = ctx.currentTime;
     const spN = (this.currentSpeed - 0.5) / 2.5;
 
     const freq = (4000 + Math.random() * 2000) * (1 + spN * 0.2);
@@ -399,7 +428,7 @@ export class RainAudio {
   //  Per-frame update
   // ============================================================
 
-  update(params) {
+  update(params, dt) {
     if (!this.started) return;
 
     const density = params.rainDensity;
@@ -432,64 +461,26 @@ export class RainAudio {
       }
     }
 
-    // --- Update speed-dependent tone ---
-    const speed = params.rainSpeed;
-    this.currentSpeed = speed;
-    if (Math.abs(speed - this.prevSpeed) >= 0.01) {
-      this.prevSpeed = speed;
-      const now = this.ctx.currentTime;
-      const t = now + 0.2;
-      const spN = (speed - 0.5) / 2.5; // 0~1
-
-      // Faster rain = brighter high layer
-      const highFreq = 5000 + spN * 3000;
-      this.highFilter.frequency.cancelScheduledValues(now);
-      this.highFilter.frequency.setValueAtTime(this.highFilter.frequency.value, now);
-      this.highFilter.frequency.linearRampToValueAtTime(highFreq, t);
-
-      // Faster rain = high layer louder (sharper patter)
-      const highBoost = density * 0.2 * (1 + spN * 0.5);
-      this.highGain.gain.cancelScheduledValues(now);
-      this.highGain.gain.setValueAtTime(this.highGain.gain.value, now);
-      this.highGain.gain.linearRampToValueAtTime(highBoost, t);
-
-      // Faster rain = low rumble kicks in sooner
-      const lowBoost = Math.max(0, (density - 0.5 + spN * 0.3) * 0.5);
-      this.lowGain.gain.cancelScheduledValues(now);
-      this.lowGain.gain.setValueAtTime(this.lowGain.gain.value, now);
-      this.lowGain.gain.linearRampToValueAtTime(lowBoost, t);
-    }
-
     // --- LFO: organic modulation on mid/high layers ---
-    this.lfoPhase += 1 / 60;
+    this.lfoPhase += dt;
     const lfoSlow = Math.sin(this.lfoPhase * 0.3) * 0.5 + Math.sin(this.lfoPhase * 0.17) * 0.5;
     const lfoFast = Math.sin(this.lfoPhase * 0.8) * 0.3 + Math.sin(this.lfoPhase * 1.3) * 0.2;
 
-    // Modulate high filter freq gently (boiling effect)
-    this.highFilter.frequency.value = 6000 + lfoSlow * 800;
-    // Modulate mid filter freq
+    const speed = params.rainSpeed;
+    const spN = (speed - 0.5) / 2.5; // 0~1
+    this.currentSpeed = speed;
+
+    // 빠른 비일수록 높은 층이 밝다. 흔들림은 그 위에 얹는다
+    this.highFilter.frequency.value = 5000 + spN * 3000 + lfoSlow * 800;
     this.midFilter.frequency.value = (2000 - density * 1000) + lfoFast * 300;
 
-    // --- Update noise layers on density change ---
-    if (Math.abs(density - this.prevDensity) >= 0.001) {
+    // --- 밀도나 속도가 바뀌면 세 층의 크기를 한 곳에서 다시 정한다 ---
+    if (Math.abs(density - this.prevDensity) >= 0.001 || Math.abs(speed - this.prevSpeed) >= 0.01) {
       this.prevDensity = density;
-      const now = this.ctx.currentTime;
-      const t = now + 0.15;
-
-      const highVol = density * 0.2;
-      this.highGain.gain.cancelScheduledValues(now);
-      this.highGain.gain.setValueAtTime(this.highGain.gain.value, now);
-      this.highGain.gain.linearRampToValueAtTime(highVol, t);
-
-      const midVol = density * 0.35;
-      this.midGain.gain.cancelScheduledValues(now);
-      this.midGain.gain.setValueAtTime(this.midGain.gain.value, now);
-      this.midGain.gain.linearRampToValueAtTime(midVol, t);
-
-      const lowVol = Math.max(0, (density - 0.5) * 0.5);
-      this.lowGain.gain.cancelScheduledValues(now);
-      this.lowGain.gain.setValueAtTime(this.lowGain.gain.value, now);
-      this.lowGain.gain.linearRampToValueAtTime(lowVol, t);
+      this.prevSpeed = speed;
+      this._ramp(this.highGain.gain, density * 0.2 * (1 + spN * 0.5), 0.15);
+      this._ramp(this.midGain.gain, density * 0.35, 0.15);
+      this._ramp(this.lowGain.gain, Math.max(0, (density - 0.5 + spN * 0.3) * 0.5), 0.15);
     }
 
     // --- Update wind layers on wind change ---
@@ -536,15 +527,24 @@ export class RainAudio {
       this.dropGain.gain.linearRampToValueAtTime(dropVol, t3);
     }
 
-    // --- Granular drops (speed increases frequency) ---
+    // --- 방울: 오디오 시계로 앞서 예약한다. 간격은 -ln(U)/rate (서로 상관없이 오는 사건의 간격) ---
     const speedMult = 0.6 + (speed / 3.0) * 0.8; // 0.5→0.73, 1.0→0.87, 3.0→1.4
     const dropsPerSecond = density * density * 90 * speedMult;
-    this.dropAccumulator += dropsPerSecond / 60;
-
-    while (this.dropAccumulator >= 1) {
-      this.spawnDrop();
-      this.dropAccumulator -= 1;
+    const now = this.ctx.currentTime;
+    if (this.nextDropAt < now) this.nextDropAt = now; // 멈췄다 돌아오면 밀린 방울은 버린다
+    if (dropsPerSecond > 0) {
+      while (this.nextDropAt < now + DROP_LOOKAHEAD) {
+        this.spawnDrop(this.nextDropAt);
+        this.nextDropAt += -Math.log(1 - Math.random()) / dropsPerSecond;
+      }
     }
+  }
+
+  _ramp(param, value, seconds) {
+    const now = this.ctx.currentTime;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(param.value, now);
+    param.linearRampToValueAtTime(value, now + seconds);
   }
 
   // ============================================================
@@ -653,7 +653,7 @@ export class RainAudio {
     lp.Q.value = 0.5;
 
     const decay = 1.6 + distNorm * 0.8;
-    const vol = (1.8 / (1 + distNorm * 1.5)) / Math.sqrt(20);
+    const vol = (1.8 / (1 + distNorm * 1.5)) / Math.sqrt(20) * thunderLevel(dist);
     const attackTime = segT < 0.1 ? 0.08 + Math.random() * 0.04 : 0.03 + segT * 0.02;
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.001, startTime);
@@ -696,8 +696,8 @@ export class RainAudio {
     const lfoDepth = ctx.createGain();
     lfoDepth.gain.value = 0.35;
 
-    const tailDecay = 4.0 + Math.random() * 2.0; // 4-6s
-    const vol = (0.8 / (1 + distNorm * 0.6)) / Math.sqrt(14);
+    const tailDecay = 4.0 + Math.random() * 2.0 + Math.min(dist / 1000, 5) * 1.2; // 멀수록 길게 끈다
+    const vol = (0.8 / (1 + distNorm * 0.6)) / Math.sqrt(14) * thunderLevel(dist);
     const env = ctx.createGain();
     const fadeIn = 0.2 + segT * 0.3;
     env.gain.setValueAtTime(0.001, startTime);
@@ -711,13 +711,16 @@ export class RainAudio {
     env.gain.linearRampToValueAtTime(vol * 0.001, startTime + tailDecay * 0.97);
     env.gain.linearRampToValueAtTime(0.0001, startTime + tailDecay);
 
-    // LFO modulates env gain
+    // 떨림은 음량에 더하지 않고 곱한다. 더하면 꼬리가 사라지지 않고 뚝 끊긴다
+    const trem = ctx.createGain();
+    trem.gain.value = 1;
     lfo.connect(lfoDepth);
-    lfoDepth.connect(env.gain);
+    lfoDepth.connect(trem.gain);
 
     src.connect(lp);
     lp.connect(env);
-    env.connect(output);
+    env.connect(trem);
+    trem.connect(output);
 
     src.start(startTime, offset);
     src.stop(startTime + tailDecay + 0.2);

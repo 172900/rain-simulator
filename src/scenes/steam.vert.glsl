@@ -15,7 +15,7 @@ void main() {
   pos.z += cos(age * 5.0 + aSeed * 7.0) * 0.05;
 
   // Fade in then out
-  vAlpha = smoothstep(0.0, 0.15, age) * smoothstep(1.0, 0.4, age) * 0.35;
+  vAlpha = smoothstep(0.0, 0.15, age) * (1.0 - smoothstep(0.4, 1.0, age)) * 0.35;
 
   // Scale up as it rises
   float scale = 0.02 + age * 0.06;

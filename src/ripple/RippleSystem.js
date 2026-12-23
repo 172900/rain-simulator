@@ -67,12 +67,12 @@ export class RippleSystem {
   update(elapsed, delta, params) {
     this.uniforms.uTime.value = elapsed;
 
-    const spawnsPerSecond = params.rainDensity * 80;
+    const spawnsPerSecond = params.rainDensity * 320;
     this.spawnAccumulator += spawnsPerSecond * delta;
     this.dirty = false;
 
     while (this.spawnAccumulator >= 1) {
-      this.spawnRipple(elapsed);
+      this.spawnRipple(elapsed, params.windIntensity);
       this.spawnAccumulator -= 1;
     }
 
@@ -90,11 +90,12 @@ export class RippleSystem {
     }
   }
 
-  spawnRipple(time) {
+  spawnRipple(time, wind) {
     const i = this.nextIndex;
-    this.positions[i * 3 + 0] = (Math.random() - 0.5) * SPREAD_X;
+    // 빗방울이 바람에 밀려 떨어지는 자리와 같은 곳에 낸다
+    this.positions[i * 3 + 0] = (Math.random() - 0.5) * SPREAD_X + wind * 8.0;
     this.positions[i * 3 + 1] = 0.01;
-    this.positions[i * 3 + 2] = (Math.random() - 0.5) * SPREAD_Z;
+    this.positions[i * 3 + 2] = (Math.random() - 0.5) * SPREAD_Z + wind * 0.3 * 8.0;
     this.startTimes[i] = time;
     this.actives[i] = 1;
     this.dirty = true;

@@ -4,6 +4,7 @@ export class LightningSystem {
     this.flashIntensity = 0;
     this.activeStrike = null;
     this._pendingAudio = null;
+    this._intensity = 0;
   }
 
   update(elapsed, params) {
@@ -12,7 +13,16 @@ export class LightningSystem {
     if (intensity <= 0) {
       this.flashIntensity = 0;
       this.activeStrike = null;
+      this._intensity = 0;
+      this.nextStrikeTime = Math.max(this.nextStrikeTime, elapsed + 2);
       return;
+    }
+
+    // 손잡이를 올렸는데 옛 간격이 남아 한참 기다리는 일을 막는다
+    if (Math.abs(intensity - this._intensity) > 0.001) {
+      this._intensity = intensity;
+      const longest = this._baseInterval(intensity) * 1.4;
+      this.nextStrikeTime = Math.min(this.nextStrikeTime, elapsed + longest * Math.random());
     }
 
     if (!this.activeStrike && elapsed >= this.nextStrikeTime) {
@@ -56,9 +66,13 @@ export class LightningSystem {
     this._pendingAudio = { distance };
 
     // Next strike interval
-    const baseInterval = 30 * Math.pow(1 - intensity, 2) + 2;
+    const baseInterval = this._baseInterval(intensity);
     const jitter = baseInterval * 0.4 * (Math.random() * 2 - 1);
     this.nextStrikeTime = elapsed + Math.max(2, baseInterval + jitter);
+  }
+
+  _baseInterval(intensity) {
+    return 30 * Math.pow(1 - intensity, 2) + 2;
   }
 
   _updateFlash(elapsed) {

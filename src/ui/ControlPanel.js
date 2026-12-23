@@ -1,6 +1,8 @@
 import { Pane } from 'tweakpane';
 
-const PRESETS = {
+export const DEFAULT_PRESET = 'rain';
+
+export const PRESETS = {
   lightRain:  { rainDensity: 0.25, windIntensity: 0.1,  rainSpeed: 0.8, thunderIntensity: 0 },
   rain:       { rainDensity: 0.5,  windIntensity: 0.2,  rainSpeed: 1.0, thunderIntensity: 0.1 },
   heavyRain:  { rainDensity: 0.7,  windIntensity: 0.4,  rainSpeed: 1.5, thunderIntensity: 0.3 },
@@ -18,6 +20,8 @@ const PRESET_LABELS = {
 
 export function createControlPanel(params, onSceneChange) {
   const pane = new Pane({ title: 'Rain Controls' });
+  // refresh 도 change 를 부른다. 사람이 시간을 움직인 것과 가려야 Auto Time 이 꺼지지 않는다
+  let refreshing = false;
 
   // --- Scene Mode ---
   pane.addBlade({
@@ -42,14 +46,16 @@ export function createControlPanel(params, onSceneChange) {
       text: PRESET_LABELS[key],
       value: key,
     })),
-    value: 'rain',
+    value: DEFAULT_PRESET,
   }).on('change', (ev) => {
     const preset = PRESETS[ev.value];
     params.rainDensity = preset.rainDensity;
     params.windIntensity = preset.windIntensity;
     params.rainSpeed = preset.rainSpeed;
     params.thunderIntensity = preset.thunderIntensity;
+    refreshing = true;
     pane.refresh();
+    refreshing = false;
   });
 
   pane.addBlade({ view: 'separator' });
@@ -109,8 +115,11 @@ export function createControlPanel(params, onSceneChange) {
   });
 
   timeBinding.on('change', () => {
+    if (refreshing) return;
     params.autoTime = false;
+    refreshing = true;
     pane.refresh();
+    refreshing = false;
   });
 
   return pane;

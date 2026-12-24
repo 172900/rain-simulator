@@ -2,9 +2,11 @@
 import { pathToFileURL } from 'node:url'; import path from 'node:path';
 import { launch, launchWebkit, SILENT } from './lib/browser.mjs';
 
+// window.__gap 에 ms 를 넣으면 브라우저가 화면 갱신을 그 간격으로 늦춘 것처럼 된다(초점 없는 탭은 83ms 로 늦추는 곳이 있다)
+const PACED = `{ const raf = window.requestAnimationFrame.bind(window); let last = 0; window.__gap = 0; window.requestAnimationFrame = (f) => raf(function wait(t) { if (window.__gap && t !== last && t - last < window.__gap - 2) return raf(wait); last = t; f(t); }); }`;
 const file = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'dist/rain-simulator.html'); const safari = process.argv.includes('--webkit'); let bad = 0;
 const ok = (name, pass, more = '') => { if (!pass) bad++; console.log(`${pass ? '통과' : '실패'}  ${name}${more ? `  (${more})` : ''}`); };
-const browser = await (safari ? launchWebkit() : launch()); const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }); await ctx.addInitScript(SILENT); const page = await ctx.newPage(); const errors = []; const outside = [];
+const browser = await (safari ? launchWebkit() : launch()); const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }); await ctx.addInitScript(SILENT); await ctx.addInitScript(PACED); const page = await ctx.newPage(); const errors = []; const outside = [];
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 200)); }); page.on('pageerror', (e) => errors.push(e.message));
 page.on('request', (r) => { if (!/^(file|data|blob):/.test(r.url())) outside.push(r.url()); });
 await page.goto(pathToFileURL(file).href + '?seed=5'); await page.waitForFunction('window.rain?.scene'); await page.waitForTimeout(600);
@@ -38,5 +40,19 @@ await page.getByRole('button', { name: '소리 켜기' }).click(); await wait(50
 await row('취침 타이머').locator('select').selectOption({ label: '15분' }); await wait(100); ok('취침 타이머가 걸린다', await get('Math.abs(rain.audio.sleepAt - Date.now() - 15 * 60000) < 3000'));
 await page.evaluate(() => rain.audio.sleep(0.03)); await wait(2600); ok('시간이 되면 저절로 꺼진다', await get('!rain.audio.on'));
 await row('장면').locator('select').selectOption({ label: '야외' }); await wait(600); await page.setViewportSize({ width: 420, height: 800 }); await wait(500); ok('좁은 화면에서도 그린다', await get('rain.renderer.domElement.clientWidth === 420'));
+// 화질: 브라우저가 갱신만 늦췄을 때는 그대로, 그리기가 정말 버거울 때만 낮아지고, 여유가 생기면 돌아온다
+await page.setViewportSize({ width: 1280, height: 800 }); await wait(1700); const q0 = await get('rain.quality'); await get('window.__gap = 1000 / 12'); await wait(10500);
+const rate = await page.evaluate(() => new Promise((k) => { let n = 0; const t0 = performance.now(); const f = () => { if (performance.now() - t0 < 1000) { n++; requestAnimationFrame(f); } else k(n); }; requestAnimationFrame(f); })); const q1 = await get('rain.quality'); await get('window.__gap = 0'); await wait(500); const q2 = await get('rain.quality');
+ok('갱신이 12fps 로 늦춰져도 화질은 100% 다', q0 === 1 && q1 === 1 && q2 === 1 && rate < 15, `${rate}fps 로 11.5초: ${Math.round(q1 * 100)}% → 풀고 나서 ${Math.round(q2 * 100)}%`);
+const load = await page.evaluate(async () => { // 화소마다 헛계산을 시켜 그래픽 카드를 정말로 버겁게 만든다. 원래 크기에서 한 장에 45ms 쯤 되게 맞춘다
+  const gl = rain.renderer.getContext(); const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; }; const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p*2. - 1., 0., 1.); }'));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float; uniform int n; out vec4 c; void main(){ float x = gl_FragCoord.x*.01; for (int i = 0; i < n; i++) x = sin(x*1.7 + float(i))*1.3; c = vec4(x*1e-9); }')); gl.linkProgram(pr); const at = gl.getUniformLocation(pr, 'n'); const px = new Uint8Array(4); const wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const burn = (n) => { rain.renderer.setRenderTarget(null); gl.useProgram(pr); gl.uniform1i(at, n); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.TRIANGLES, 0, 3); rain.renderer.resetState(); };
+  const cost = (n) => { rain.renderer.setRenderTarget(null); const t = []; for (let i = 0; i < 5; i++) { wait(); const a = performance.now(); burn(n); wait(); t.push(performance.now() - a); } return t.sort((a, b) => a - b)[2]; };
+  let n = 50; while (cost(n) < 45 && n < 400000) n = Math.ceil(n * 1.4); const r = rain.post.render.bind(rain.post); window.__burn = n; rain.post.render = (k) => { r(k); if (window.__burn) burn(window.__burn); };
+  window.__seen = []; let was = rain.quality; const t0 = performance.now(); setInterval(() => { if (rain.quality !== was) { was = rain.quality; window.__seen.push([Math.round(performance.now() - t0) / 1000, was]); } }, 30); return cost(n); });
+await wait(9000); const low = await get('rain.quality'); const down = await get('window.__seen.splice(0)'); await get('window.__burn = 0'); await wait(9000); const back = await get('rain.quality'); const up = await get('window.__seen'); const say = (l) => l.map(([t, q]) => `${t.toFixed(1)}초 ${Math.round(q * 100)}%`).join(', ');
+ok('그리기가 정말 버거우면 화질을 낮춘다', low < 0.9, `한 장 ${load.toFixed(0)}ms: ${say(down) || '그대로'}`); ok('버거울 때 화질이 오르내리지 않는다', down.every(([, q], i) => q < (down[i - 1]?.[1] ?? 1)));
+ok('여유가 생기면 화질이 100% 로 돌아온다', back === 1 && up.length <= 2, say(up) || '그대로');
 ok('콘솔 오류가 없다', !errors.length, errors.slice(0, 3).join(' / ')); ok('바깥 요청이 없다', !outside.length, outside[0] ?? '');
 await browser.close(); console.log(bad ? `\n${bad}개 실패` : '\n모두 통과'); process.exit(bad ? 1 : 0);

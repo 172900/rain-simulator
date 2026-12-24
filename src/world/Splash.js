@@ -2,14 +2,14 @@
 import * as THREE from 'three';
 import { DROP_CELL, FOG, HASH, HITS, LIGHT, NOISE, SKY } from './chunks.js';
 import { DROP_LIGHT, quad } from './Rain.js';
-import { PUDDLE } from './Ground.js';
+import { PUDDLE, RINGS } from './Ground.js';
 
-const LAYERS = [{ scale: 3.2, period: 0.85, shift: 0, salt: 1 }, { scale: 4.7, period: 0.62, shift: 5.3, salt: 2 }];
+const LAYERS = [{ scale: RINGS[0][0], shift: 0 }, { scale: RINGS[1][0], shift: 5.3 }];
 const CROWN = 16; // 소리로 들린 방울 하나가 튀기는 알의 수
 const PER = 6; // 방울 하나에 떨어지는 줄기 1 + 튀는 알 5
 
 export class Splash {
-  constructor(shared, { x = [-5, 5], z = [-7, 4.2] } = {}) {
+  constructor(shared, { x = [-4, 4.6], z = [-6, 4.4] } = {}) {
     const cells = [];
     LAYERS.forEach((l, k) => {
       for (let cx = Math.floor((x[0] + l.shift) * l.scale); cx <= (x[1] + l.shift) * l.scale; cx++) for (let cz = Math.floor((z[0] + l.shift) * l.scale); cz <= (z[1] + l.shift) * l.scale; cz++) for (let i = 0; i < PER; i++) cells.push(cx, cz, i, k);
@@ -17,13 +17,13 @@ export class Splash {
     for (let k = 0; k < HITS; k++) for (let i = 0; i < CROWN; i++) cells.push(k, i, 0, 2);
     const g = quad(); g.setAttribute('aCell', new THREE.InstancedBufferAttribute(new Float32Array(cells), 4)); g.instanceCount = cells.length / 4;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ...shared, uPool: { value: 0.5 }, uAmount: { value: 0.5 } },
+      uniforms: { ...shared },
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */`
         attribute vec4 aCell; uniform vec3 uWind; uniform float uTime, uExposure, uPixel, uPool, uAmount, uFallRate; uniform vec4 uHits[${HITS}]; varying vec2 vP; varying vec4 vC;
         ${HASH}${NOISE}${LIGHT}${SKY}${FOG}${DROP_LIGHT}${DROP_CELL}${PUDDLE}
         void main(){
-          bool one = aCell.w < .5; float scale = one ? 3.2 : 4.7, period = one ? .85 : .62, shift = one ? 0. : 5.3, amount = one ? uAmount : uAmount*.9; int salt = one ? 1 : 2;
+          bool one = aCell.w < .5; float scale = one ? ${RINGS[0][0].toFixed(2)} : ${RINGS[1][0].toFixed(2)}, period = one ? ${RINGS[0][1].toFixed(2)} : ${RINGS[1][1].toFixed(2)}, shift = one ? 0. : 5.3, amount = one ? uAmount : uAmount*.9; int salt = one ? 1 : 2;
           ivec2 cell = ivec2(aCell.xy); bool falling = aCell.z < .5; vec4 d = dropCell(cell, falling ? uTime + period : uTime, period, amount, salt);
           vec2 at = d.xy/scale - shift; float pool = puddleAt(at, uPool); vec3 p, vel; float size, alpha = d.w;
           if (aCell.w > 1.5){                                           // 들린 방울: 왕관처럼 한꺼번에 튄다
@@ -36,7 +36,7 @@ export class Splash {
             float speed = (.75 + 1.05*r.z)*mix(.85, 1.2, pool); vec3 v = vec3(cos(az)*cos(up), sin(up), sin(az)*cos(up))*speed + vec3(uWind.x, 0., uWind.z)*.06;
             p = vec3(at.x, .004, at.y) + v*t - vec3(0., 4.9*t*t, 0.); vel = v - vec3(0., 9.8*t, 0.); size = 1.5e-3*(.6 + r.x); alpha *= step(0., p.y)*.75*smoothstep(.34, .1, t);
           }
-          vec4 a = viewMatrix*vec4(p, 1.), b = viewMatrix*vec4(p - vel*uExposure*(falling ? 1. : .8), 1.); vec2 axis = normalize(a.xy - b.xy + vec2(0., 1e-5)), side = vec2(-axis.y, axis.x); float z = max(-a.z, .05), wide = max(size, uPixel*z*1.5);
+          vec4 a = viewMatrix*vec4(p, 1.), b = viewMatrix*vec4(p - vel*uExposure*(falling ? 1. : .35), 1.); vec2 axis = normalize(a.xy - b.xy + vec2(0., 1e-5)), side = vec2(-axis.y, axis.x); float z = max(-a.z, .05), wide = max(size, uPixel*z*1.5);
           vec4 q = mix(a, b, position.y); q.xy += side*position.x*wide*.5; gl_Position = projectionMatrix*q;
           alpha *= pow(size/wide, .55)*smoothstep(11., 6., z)*smoothstep(.5, 1.3, z); if (alpha < .004) gl_Position = vec4(2., 2., 2., 1.);
           vec3 dv = p - cameraPosition; vC = vec4(dropLight(p, normalize(dv))*1.25, alpha); vP = position.xy;

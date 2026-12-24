@@ -17,7 +17,7 @@ export class OutdoorScene {
     const s = {
       uTime: { value: 0 }, uFall: { value: 0 }, uFallRate: { value: 1 }, uTravel: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector3() }, uGust: { value: 0 }, uGustiness: { value: 0.5 },
       uExposure: { value: 1 / 40 }, uPixel: { value: 0.001 }, uLambda: { value: 2.2 }, uSky: { value: sky.target.texture }, uFlash: { value: 0 }, uFlashDir: { value: new THREE.Vector4(0, 0.4, -1, 0) }, uFlashColor: { value: new THREE.Color(0.62, 0.72, 1) },
-      uFog: { value: new THREE.Vector4() }, uAmbient: { value: new THREE.Color() }, uDropSky: { value: new THREE.Color() }, uLampOn: { value: 1 }, uHits: { value: Array.from({ length: HITS }, () => new THREE.Vector4()) }, ...lampUniforms(),
+      uFog: { value: new THREE.Vector4() }, uAmbient: { value: new THREE.Color() }, uDropSky: { value: new THREE.Color() }, uLampOn: { value: 1 }, uPool: { value: 0.5 }, uAmount: { value: 0.5 }, uHits: { value: Array.from({ length: HITS }, () => new THREE.Vector4()) }, ...lampUniforms(),
     };
     this.shared = s; this.scene = new THREE.Scene(); this.mirrorScene = new THREE.Scene(); this.reflection = new Reflection();
     this.ground = new Ground(s); this.ground.uniforms.uMirror.value = this.reflection.target.texture; this.lamps = new Lamps(s); this.rain = new Rain(s); this.splash = new Splash(s); this.back = new Backdrop(s); this.lightning = new Lightning(s);
@@ -39,9 +39,10 @@ export class OutdoorScene {
 
   update(dt, w) {
     const s = this.shared; s.uTime.value = w.time; s.uFall.value = w.fall; s.uFallRate.value = w.fallRate; s.uTravel.value.copy(w.windTravel); s.uWind.value.copy(w.windVec); s.uGust.value = w.gust; s.uGustiness.value = 0.25 + 0.7 * w.wind;
-    s.uExposure.value = Math.max(1 / 40, dt); s.uLambda.value = 4.1 * Math.max(1, w.rate) ** -0.21; s.uFog.value.copy(w.fog); s.uLampOn.value = w.lamp;
-    s.uAmbient.value.copy(w.zenith).lerp(w.horizon, 0.45).multiplyScalar(1.5); s.uDropSky.value.copy(w.horizon).lerp(w.zenith, 0.2).multiplyScalar(1.15 + 0.35 * Math.min(1, w.light * 2.5)); // 방울은 둘레의 하늘을 모아 비추므로 하늘보다 조금만 밝다
-    const amount = w.rate <= 0 ? 0 : Math.min(1, 0.06 + 0.94 * w.density ** 1.6); for (const m of [this.ground, { uniforms: this.splash.mesh.material.uniforms }]) { m.uniforms.uPool.value = w.pool; m.uniforms.uAmount.value = amount; }
+    s.uExposure.value = Math.max(1 / 40, dt); s.uLambda.value = 4.1 * Math.max(1, w.rate) ** -0.21 * (1.35 - 0.35 * w.density); // 가랑비는 방울이 잘다
+    s.uFog.value.copy(w.fog); s.uLampOn.value = w.lamp;
+    s.uAmbient.value.copy(w.zenith).lerp(w.horizon, 0.45).multiplyScalar(1.5); s.uDropSky.value.copy(w.horizon).lerp(w.zenith, 0.2).multiplyScalar(0.75 + 0.75 * Math.min(1, w.light * 2.5)); // 방울은 둘레의 하늘을 모아 비춘다. 밤에는 불빛 둘레에서만 보인다
+    s.uPool.value = w.pool; s.uAmount.value = w.rate <= 0 ? 0 : Math.min(1, 0.06 + 0.94 * w.density ** 1.6);
     for (const h of s.uHits.value) if (h.w > 0) { h.z += dt; if (h.z > 0.9) h.w = 0; }
     this.lamps.update(w); this.rain.update(w); this.lightning.update(dt, w.light);
   }

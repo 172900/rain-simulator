@@ -31,6 +31,12 @@ uniform vec4 uFog; // rgb: 안개 색, a: 1m 마다 짙어지는 정도
 vec3 fogged(vec3 c, float dist){ return mix(uFog.rgb + uFlashColor*uFlash*.12, c, exp(-dist*uFog.a)); }
 `;
 
+// 큰비에 튀어 올라 바닥에 깔리는 물안개. 바닥과 풀이 함께 쓴다. k: 딱딱한 길 1, 물을 삼키는 잔디 0.45
+export const LOW_MIST = /* glsl */`
+uniform float uAmount;
+vec3 lowMist(vec3 c, vec2 p, float dist, vec3 ambient, float k){ float puff = .7 + .6*vn(p*vec2(.8, .5) + uTime*vec2(1.1, .4)); return mix(c, uFog.rgb*1.15 + ambient*.06, min(.8, uAmount*uAmount*.55*k*smoothstep(1.5, 24., dist)*puff)); }
+`;
+
 // 물웅덩이와 튀는 물방울이 함께 쓰는 칸. 칸마다 방울 하나가 제 박자로 떨어진다.
 // 돌려주는 값: xy = 떨어진 자리(칸 단위), z = 떨어진 뒤 흐른 몫(0~1), w = 이번 박자에 떨어지는가
 export const DROP_CELL = /* glsl */`

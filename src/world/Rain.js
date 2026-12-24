@@ -17,7 +17,7 @@ export const DROP_LIGHT = /* glsl */`
 uniform vec3 uAmbient, uDropSky;
 vec3 dropLight(vec3 p, vec3 dir){
   vec3 L = uDropSky + uFlashColor*uFlash*.55;
-  for (int i = 0; i < ${LAMPS}; i++){ vec3 l = uLampPos[i] - p; float d2 = dot(l, l); l /= sqrt(d2); float mu = max(dot(dir, l), 0.); L += uLampColor[i]*smoothstep(-.35, .35, l.y)/(d2 + 1.2)*(.09 + 1.6*pow(mu, 5.)); }
+  for (int i = 0; i < ${LAMPS}; i++){ vec3 l = uLampPos[i] - p; float d2 = dot(l, l); l /= sqrt(d2); float mu = max(dot(dir, l), 0.); L += uLampColor[i]*smoothstep(-.35, .35, l.y)/(d2 + 1.2)*(.045 + 2.0*pow(mu, 7.)); }
   return L;
 }
 `;
@@ -43,12 +43,12 @@ export class Rain {
             float gust = mix(1., .25 + 1.5*smoothstep(.22, .72, fbm(p.xz*.13 - uTravel.xz*.09 + uTime*.05, 2)), uGustiness); // 무리 지어 지나가는 비
             vec4 a = viewMatrix*vec4(p, 1.), b = viewMatrix*vec4(p - vel*uExposure, 1.); float z = max(-a.z, .05);
             vec2 axis = normalize(a.xy/-min(a.z, -.05) - b.xy/-min(b.z, -.05) + vec2(0., -1e-5)); vec2 side = vec2(-axis.y, axis.x);
-            float real = D*1.5e-3, px = uPixel*z, blur = max(0., 1./z - .55)*.0065*z;                // 눈앞의 방울은 초점이 나가 넓고 옅다
+            float real = D*1.5e-3, px = uPixel*z, blur = max(0., 1./z - .32)*.011*z;                // 눈앞의 방울은 초점이 나가 넓고 옅다
             float wide = max(real + blur, px*1.45);
             vec4 v = mix(a, b, position.y); v.xy += side*position.x*wide*.5; gl_Position = projectionMatrix*v;
             vec3 dv = p - cameraPosition; float dist = length(dv);
             float edge = smoothstep(.5, .36, max(abs(dv.x)/uBox.x, abs(dv.z)/uBox.z))*smoothstep(uInner*.55, uInner + .001, dist + .0001)*smoothstep(.3, 1., z);
-            float alpha = uStrength*pow(real/wide, .62)*(.45 + .3*D)*gust*edge*step(0., p.y)*mix(.42, 1., smoothstep(1.2, 5., z)); // 눈앞의 방울은 더 옅다
+            float alpha = uStrength*pow(real/wide, .62)*(.45 + .3*D)*gust*edge*step(0., p.y)*mix(.20, 1., smoothstep(1.2, 6.5, z)); // 눈앞의 방울은 더 옅다
             alpha = clamp(alpha, 0., .5); if (alpha < .004) gl_Position = vec4(2., 2., 2., 1.); // 안 보이는 방울은 그리지 않는다
             vC = vec4(dropLight(p, dv/dist), alpha); vC.rgb = fogged(vC.rgb, dist);
             float r0 = D*.5e-3; vRipple = vec2(sqrt(8.*.0728/(1000.*r0*r0*r0))/6.2832*uExposure, clamp((wide/px - 2.5)*.4, 0., 1.)); // 떨어지며 출렁이는 무늬(가까운 방울만)
@@ -66,7 +66,7 @@ export class Rain {
   }
 
   update(w) {
-    const amount = w.rate <= 0 ? 0 : Math.min(1, 0.05 + 0.95 * w.density ** 1.45); // 가랑비 18%, 보통비 40%, 굵은비 62%, 장마비 100%
+    const amount = w.rate <= 0 ? 0 : Math.min(1, 0.10 + 0.90 * w.density ** 1.25); // 가랑비 26%, 보통비 48%, 굵은비 68%, 장마비 100%
     for (const l of this.layers) l.g.instanceCount = Math.round(l.count * amount);
     this.group.visible = amount > 0;
   }

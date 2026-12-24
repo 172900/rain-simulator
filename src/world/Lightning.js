@@ -18,14 +18,14 @@ export class Lightning {
     for (let i = 0; i < MAX; i++) idx.set([0, 1, 2, 0, 2, 3].map((k) => k + i * 4), i * 6);
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('aTo', new THREE.BufferAttribute(this.dir, 3)); g.setAttribute('aInfo', new THREE.BufferAttribute(this.info, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.setDrawRange(0, 0);
     this.uniforms = { ...shared, uBolt: { value: 0 }, uBranch: { value: 0 }, uAspect: { value: 1 } };
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-      vertexShader: /* glsl */`attribute vec3 aTo, aInfo; uniform float uPixel, uAspect; varying vec3 vI; varying float vHigh;
+    const line = (soft) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ // soft: 창 너머에서 초점이 나가 넓고 부드러워진 줄기
+      uniforms: { ...this.uniforms, uCloudY: { value: 205 } }, transparent: true, depthWrite: false, depthTest: !soft, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: soft ? THREE.MaxEquation : THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+      vertexShader: /* glsl */`attribute vec3 aTo, aInfo; uniform float uPixel, uAspect; varying vec3 vI;
         void main(){ vec4 a = projectionMatrix*viewMatrix*vec4(position, 1.), b = projectionMatrix*viewMatrix*vec4(aTo, 1.); vec2 k = vec2(uAspect, 1.); vec2 d = normalize((b.xy/b.w - a.xy/a.w)*k*(aInfo.z > 1.5 ? -1. : 1.) + 1e-6);
-          float wide = (aInfo.y > .5 ? 1.3 + 1.5*(aInfo.y - 1.) : .8 + 2.2*aInfo.y)*${(1 / 540).toFixed(6)}; vI = vec3(aInfo.x, aInfo.y, position.y); a.xy += vec2(-d.y, d.x)/k*aInfo.x*wide*a.w; gl_Position = a; vHigh = position.y; }`,
-      fragmentShader: /* glsl */`varying vec3 vI; uniform float uBolt, uBranch, uCloudY; ${SKY} void main(){ float e = 1. - vI.x*vI.x; float hide = pow(1. - smoothstep(.38, 1.0, vI.z/uCloudY), 1.6)*smoothstep(4., 38., vI.z); gl_FragColor = vec4(vec3(.72, .8, 1.)*(vI.y > .5 ? uBolt*(26. + 20.*(vI.y - 1.)) : uBranch*44.*vI.y)*e*hide, 1.); }`,
-    }));
-    this.uniforms.uCloudY = { value: 205 }; this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 0.5; // 먼 건물과 나무 뒤에 그린다
+          float wide = (aInfo.y > .5 ? 1.3 + 1.5*(aInfo.y - 1.) : .8 + 2.2*aInfo.y)*1.25*${((soft ? 5 : 1) / 540).toFixed(6)}; vI = vec3(aInfo.x, aInfo.y, position.y); a.xy += vec2(-d.y, d.x)/k*aInfo.x*wide*a.w; gl_Position = a; }`,
+      fragmentShader: /* glsl */`varying vec3 vI; uniform float uBolt, uBranch, uCloudY; ${SKY} void main(){ float e = ${soft ? 'exp(-vI.x*vI.x*5.)*.13' : 'pow(max(0., 1. - vI.x*vI.x), 1.5)'}; float hide = pow(1. - smoothstep(.38, 1.0, vI.z/uCloudY), 1.6)*smoothstep(${soft ? '45., 110.' : '4., 38.'}, vI.z); gl_FragColor = vec4(vec3(.72, .8, 1.)*(vI.y > .5 ? uBolt*(26. + 20.*(vI.y - 1.)) : uBranch*44.*vI.y)*e*hide, 1.); }`,
+    })); m.frustumCulled = false; m.visible = false; m.renderOrder = 0.5; return m; }; // 먼 건물과 나무 뒤에 그린다
+    this.mesh = line(false); this.soft = line(true);
   }
 
   strike(info, eye) {
@@ -59,13 +59,13 @@ export class Lightning {
   update(dt, light) {
     this.clock += dt; const t = this.clock; const h = this.hits[0]; let sky = 0; let line = 0;
     if (h) {
-      const [up, down] = this.calm ? [0.18, 0.7] : [0.012, 0.21];
-      for (const s of h.sky) if (t >= s.t) { const a = t - s.t; sky = Math.max(sky, s.k * (1 - Math.exp(-a / up)) * (0.72 * Math.exp(-a / down) + 0.28 * Math.exp(-a / (down * 4)))); }
+      const [up, down] = this.calm ? [0.18, 0.7] : [0.012, 0.15];
+      for (const s of h.sky) if (t >= s.t) { const a = t - s.t; sky = Math.max(sky, s.k * (1 - Math.exp(-a / up)) * (0.82 * Math.exp(-a / down) + 0.18 * Math.exp(-a / (down * 4)))); }
       for (const s of h.line) if (t >= s.t) { const a = t - s.t; line = Math.max(line, s.k * (this.calm ? (1 - Math.exp(-a / 0.15)) * Math.exp(-a / 0.5) * 0.4 : Math.exp(-a / 0.055))); }
       sky *= h.power * (this.calm ? 0.3 : 1); if (t - h.sky[0].t > 4) this.hits = [];
     }
     this.level = sky; this.bolt = line; const s = this.shared;
     s.uFlash.value = sky * (0.5 + 1.1 * Math.min(1, light * 3)); s.uFlashColor.value.setRGB(0.62, 0.72, 1);
-    this.uniforms.uBolt.value = line * (0.5 + 0.5 * (h?.near ?? 0)); this.uniforms.uBranch.value = line ** 1.5 * 0.9; this.mesh.visible = line > 0.004;
+    this.uniforms.uBolt.value = line * (0.5 + 0.5 * (h?.near ?? 0)); this.uniforms.uBranch.value = line ** 1.5 * 0.9; this.mesh.visible = this.soft.visible = line > 0.004;
   }
 }

@@ -44,11 +44,11 @@ export class Ground {
           float side = abs(p.x); alb = mix(alb, vec3(.078, .078, .078)*(.45 + .9*grain), curb); alb *= 1. - .75*smoothstep(.05, .0, abs(side - 3.5))*mid - .5*smoothstep(.10, .0, side - 3.72)*step(3.72, side)*mid; // 연석과 길이 만나는 어두운 틈
           vec2 rough2 = (vec2(vn(p*61.), vn(p*61. + 19.)) - .5)*fine + (vec2(vn(p*3.1), vn(p*3.1 + 7.)) - .5)*.16*mid;
           vec2 bump = rough2*mix(.13, .45, grass)*(1. - .55*curb); bump += (vec2(vn(p*38. + uTime*vec2(5.1, 3.7)), vn(p*38. - uTime*vec2(4.3, 5.9) + 9.)) - .5)*.07*uAmount*fine*(1. - grass); // 비를 맞는 얇은 물막은 가만히 있지 않는다
-          vec2 wave = vec2(0.);
+          vec2 wave = vec2(0.), tap = vec2(0.);
           if (near > 0. && uAmount > .001){ wave = (rings(p, ${RINGS[0].map((v) => v.toFixed(2)).join(', ')}, uAmount, 1) + .8*rings(p + 5.3, ${RINGS[1].map((v) => v.toFixed(2)).join(', ')}, uAmount*.9, 2))*near; }
-          if (near > 0.) for (int i = 0; i < ${HITS}; i++){ vec4 h = uHits[i]; if (h.w <= 0.) continue; vec2 o = p - h.xy; float r = length(o) + 1e-4, k = (r - h.z*.30)*40.; wave += o/r*sin(k*2.)*exp(-k*k*.35)*max(0., 1. - h.z*1.7)*smoothstep(0., .03, h.z)*h.w*1.5; }
+          if (near > 0.) for (int i = 0; i < ${HITS}; i++){ vec4 h = uHits[i]; if (h.w <= 0.) continue; vec2 o = p - h.xy; float r = length(o) + 1e-4, k = (r - h.z*.36)*32.; tap += o/r*sin(k*2.)*exp(-k*k*.35)*max(0., 1. - h.z*1.4)*smoothstep(0., .03, h.z)*h.w*2.2; } // 들린 방울은 굵어서 고리가 조금 더 크다
           vec2 wind = (vec2(vn(p*6. + uTime*vec2(1.6, .7)), vn(p*6. - uTime*vec2(.9, 1.3) + 8.)) - .5)*.02*mid; // 바람에 이는 잔물결
-          vec2 n2 = mix(bump + wave*.05, wave*.21 + wind, water); vec3 N = normalize(vec3(n2.x, 1., n2.y));
+          vec2 n2 = mix(bump + wave*.05 + tap*.10, (wave + tap)*.21 + wind, water); vec3 N = normalize(vec3(n2.x, 1., n2.y));
           float rough = mix(mix(.27 - .05*uAmount, .6, grass), .03 + .07*(1. - near), water); alb *= 1. - .35*uAmount*(1. - grass); // 비가 셀수록 더 젖어 어둡고 번들거린다
 
           // 반사: 비친 그림을 물결만큼 밀어 읽고, 거칠면 위아래로 길게 번지게 읽는다

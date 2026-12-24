@@ -13,8 +13,8 @@ const MIST = 1400; // 한 번에 찍을 수 있는 아주 작은 방울
 const DOT_FRAG = /* glsl */`
 varying vec2 vQ; varying vec4 vI; // vI: 늘어난 정도, 씨앗, 크기, 진하기
 void main(){
-  vec2 q = vQ; q.x /= mix(1., .5, smoothstep(-.1, 1., q.y)*clamp(vI.x - 1., 0., 1.)); // 흐르는 방울은 위쪽이 가늘다
-  float a = atan(q.y, q.x), bump = (.6*cos(2.*a + vI.y) + .4*cos(3.*a + vI.y*2.3) + .25*cos(5.*a + vI.y*4.1))*.085*step(vI.x, 1.3); // 멈춘 방울은 조금 찌그러졌다
+  vec2 q = vQ; q.x /= mix(1., .66, smoothstep(-.2, 1., q.y)*clamp(vI.x - 1., 0., 1.)); // 흐르는 방울은 위쪽이 조금 가늘고 아래가 둥글다
+  float a = atan(q.y, q.x), bump = (.6*cos(2.*a + vI.y) + .4*cos(3.*a + vI.y*2.3) + .25*cos(5.*a + vI.y*4.1))*mix(.07, .20, smoothstep(4., 10., vI.z))*(1. - smoothstep(1.15, 1.5, vI.x)); // 멈춘 방울은 클수록 많이 찌그러졌다
   float r = length(q)/(1. + bump); if (r > 1.) discard; float cap = (1. - r*r*r*r)*vI.w; vec2 n = q*(.35 + .65*r);
   gl_FragColor = vec4((n*.5 + .5)*cap, cap*clamp(vI.z/40., 0., 1.), cap);
 }`;
@@ -35,10 +35,10 @@ export class Drops {
     this.w = width; this.h = height; this.r = rng(seed); this.list = []; this.shake = 0; this.wait = 0; this.queue = []; this.clock = 0;
     this.big = 0; const size = new THREE.Vector2(width, height); const o = { type: THREE.UnsignedByteType, depthBuffer: false };
     this.map = new THREE.WebGLRenderTarget(width, height, o); this.mist = new THREE.WebGLRenderTarget(width, height, o); this.cols = Math.ceil(width / CELL) + 2; this.grid = new Map();
-    this.dots = dots(size, MAX); this.fine = dots(size, MIST); this.wipe = dots(size, 500, true);
+    this.dots = dots(size, MAX); this.fine = dots(size, MIST); this.wipe = dots(size, 1500, true);
     this.dry = new FullScreen(new THREE.ShaderMaterial({ vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'void main(){ gl_FragColor = vec4(0., 0., 0., .012); }', depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
     // 흐른 자리. 김을 걷어 내고 십여 초에 걸쳐 도로 서린다
-    this.trail = new THREE.WebGLRenderTarget(width >> 1, height >> 1, o); this.path = dots(size, 500);
+    this.trail = new THREE.WebGLRenderTarget(width >> 1, height >> 1, o); this.path = dots(size, 1500);
     this.fade = new FullScreen(new THREE.ShaderMaterial({ uniforms: { uK: { value: 0 } }, vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform float uK; void main(){ gl_FragColor = vec4(uK); }', depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.ReverseSubtractEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor })); this.faded = 0;
     this.dryAt = 0; this.fresh = true;
   }
@@ -52,7 +52,7 @@ export class Drops {
     const { r, list, w, h } = this; this.clock += dt; this.fine.n = 0; this.wipe.n = 0; this.path.n = 0; this.faded += dt * 17;
     // 새로 붙는 방울. 바람이 있어야 비가 창에 들이친다
     const rate = wet * (0.3 + 0.9 * wind); this.wait += dt * 170 * rate;
-    while (this.wait > 1) { this.wait--; this.add(r() * w, r() * h, 2.4 + r() ** 1.9 * 6.6); }
+    while (this.wait > 1) { this.wait--; const q = r(); this.add(r() * w, r() * h, q < 0.72 ? 1.7 + r() * 2.1 : 3 + r() ** 2.4 * 7.4); } // 작은 것이 훨씬 많고 큰 것은 드물다
     const fine = Math.min(MIST - 20, dt * 1700 * rate); for (let i = 0; i < fine; i++) this.fine.put(r() * w, r() * h, 1.1 + r() ** 3 * 1.5, 1, r() * 6, 1);
     this.queue = this.queue.filter((q) => { if (q.at > this.clock) return true; this.add(q.x, q.y, q.r); for (let i = 0; i < 5; i++) { const a = r() * 6.28; const d = q.r * (1.4 + r() * 2.4); this.fine.put(q.x + Math.cos(a) * d, q.y + Math.sin(a) * d, 0.8 + r() * 0.9, 1, a, 1); } return false; });
     this.shake = Math.max(0, this.shake - dt * 1.6);
@@ -68,7 +68,7 @@ export class Drops {
           if (r() < dt * 7) d.dir = (r() - 0.5) * 0.95 + wind * 0.22;
         }
         const m = d.v * dt; d.y -= m; d.x += m * d.dir * 0.55; d.left -= m; d.long += (1 + Math.min(1.1, d.v / 190) - d.long) * Math.min(1, dt * 9);
-        for (let q = 0; q <= m; q += d.r) { this.wipe.put(d.x - q * d.dir * 0.55, d.y + q, d.r * 1.08, 1, 0, 1); this.path.put(d.x - q * d.dir * 0.55, d.y + q + d.r, d.r * 0.98, 1, 0, 1); } // 지나간 길의 잔방울을 쓸어 간다
+        for (let q = 0; q <= m; q += d.r * 0.4) { this.wipe.put(d.x - q * d.dir * 0.55, d.y + q, d.r * 1.08, 1, 0, 1); this.path.put(d.x - q * d.dir * 0.55, d.y + q + d.r, d.r * (0.66 + 0.14 * Math.sin(this.clock * 3 + d.seed)), 1, 0, 1); } // 지나간 길의 잔방울을 쓸어 간다
         if (d.left <= 0) { const b = d.r * (0.13 + r() * 0.24); if (b > 1.1) { list.push({ x: d.x + (r() - 0.5) * d.r * 0.5, y: d.y + d.r * (1.3 + d.long), r: b, v: 0, dir: 0, go: false, stop: 0, left: 0, long: 1.25, hold: 1 + r() * 0.2, seed: r() * 6.28, age: 0, skip: d }); d.r = Math.cbrt(Math.max(0.1, d.r ** 3 - b ** 3)); } d.left = 9 + r() * 30; }
         if (d.r < hold * 0.7) { d.go = false; d.v = 0; }
       }

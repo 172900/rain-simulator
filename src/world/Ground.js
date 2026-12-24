@@ -44,7 +44,7 @@ export class Ground {
           if (near > 0.) for (int i = 0; i < ${HITS}; i++){ vec4 h = uHits[i]; if (h.w <= 0.) continue; vec2 o = p - h.xy; float r = length(o) + 1e-4, k = (r - h.z*.42)*26.; wave += o/r*sin(k*2.)*exp(-k*k*.35)*max(0., 1. - h.z*1.3)*smoothstep(0., .03, h.z)*h.w*1.5; }
           vec2 wind = (vec2(vn(p*6. + uTime*vec2(1.6, .7)), vn(p*6. - uTime*vec2(.9, 1.3) + 8.)) - .5)*.02*mid; // 바람에 이는 잔물결
           vec2 n2 = mix(bump + wave*.05, wave*.21 + wind, water); vec3 N = normalize(vec3(n2.x, 1., n2.y));
-          float rough = mix(mix(.21, .6, grass), .03 + .07*(1. - near), water);
+          float rough = mix(mix(.27 - .05*uAmount, .6, grass), .03 + .07*(1. - near), water); alb *= 1. - .35*uAmount*(1. - grass); // 비가 셀수록 더 젖어 어둡고 번들거린다
 
           // 반사: 비친 그림을 물결만큼 밀어 읽고, 거칠면 위아래로 길게 번지게 읽는다
           float nv = max(dot(N, V), 0.); float fr = .02 + .98*pow(1. - nv, 5.); vec2 uv = gl_FragCoord.xy/uRes;
@@ -57,10 +57,11 @@ export class Ground {
           // 가로등이 젖은 바닥을 비춘다
           for (int i = 0; i < ${LAMPS}; i++){
             vec3 L = uLampPos[i] - vW; float d2 = dot(L, L); L /= sqrt(d2); vec3 H = normalize(L + V); float nh = max(dot(N, H), 0.), nl = max(dot(N, L), 0.);
-            float a = max(rough*rough, .012), a2 = a*a, q = nh*nh*(a2 - 1.) + 1.; float D = a2/(3.1416*q*q), vis = .25/max(mix(nl*nv, .5*(nl + nv), a), .03);
-            float cone = smoothstep(-.1, .55, L.y); // 갓이 위와 옆을 가린다
-            col += uLampColor[i]*cone/(d2 + .6)*nl*(alb*1.5 + (1. - water)*mix(1., .15, grass)*min(D*vis*fr, 5.));
+            float lr = mix(rough, .15 + .13*uAmount, water); float a = max(lr*lr, .012), a2 = a*a, q = nh*nh*(a2 - 1.) + 1.; float D = a2/(3.1416*q*q), vis = .25/max(mix(nl*nv, .5*(nl + nv), a), .03);
+            float cone = smoothstep(-.1, .55, L.y); // 갓이 위와 옆을 가린다. 물 위(water)에서는 출렁이는 면들이 빛을 길게 늘인다
+            col += uLampColor[i]*cone/(d2 + .6)*nl*(alb*mix(2.6, 4.2, max(grass, curb)) + mix(1., .75, water)*mix(1., .15, grass)*min(D*vis*fr, 5.));
           }
+          float mist = uAmount*uAmount*.34*smoothstep(3., 26., dist); col = mix(col, uFog.rgb*1.15 + uAmbient*.06, mist); // 큰비에 튀어 오른 물안개
           gl_FragColor = vec4(fogged(col, dist), 1.);
         }`,
     }));

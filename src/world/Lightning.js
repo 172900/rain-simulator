@@ -22,22 +22,26 @@ export class Lightning {
       uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       vertexShader: /* glsl */`attribute vec3 aTo, aInfo; uniform float uPixel, uAspect; varying vec3 vI; varying float vHigh;
         void main(){ vec4 a = projectionMatrix*viewMatrix*vec4(position, 1.), b = projectionMatrix*viewMatrix*vec4(aTo, 1.); vec2 k = vec2(uAspect, 1.); vec2 d = normalize((b.xy/b.w - a.xy/a.w)*k*(aInfo.z > 1.5 ? -1. : 1.) + 1e-6);
-          float wide = (aInfo.y > .5 ? 2.6 : 1.5)*${(1 / 540).toFixed(6)}; vI = vec3(aInfo.x, aInfo.y, position.y); a.xy += vec2(-d.y, d.x)/k*aInfo.x*wide*a.w; gl_Position = a; vHigh = position.y; }`,
-      fragmentShader: /* glsl */`varying vec3 vI; uniform float uBolt, uBranch, uCloudY; ${SKY} void main(){ float e = 1. - vI.x*vI.x; float hide = (1. - smoothstep(.62, 1.05, vI.z/uCloudY))*smoothstep(4., 38., vI.z); gl_FragColor = vec4(vec3(.72, .8, 1.)*(vI.y > .5 ? uBolt*46. : uBranch*13.)*e*hide, 1.); }`,
+          float wide = (aInfo.y > .5 ? 1.3 + 1.5*(aInfo.y - 1.) : .8 + 2.2*aInfo.y)*${(1 / 540).toFixed(6)}; vI = vec3(aInfo.x, aInfo.y, position.y); a.xy += vec2(-d.y, d.x)/k*aInfo.x*wide*a.w; gl_Position = a; vHigh = position.y; }`,
+      fragmentShader: /* glsl */`varying vec3 vI; uniform float uBolt, uBranch, uCloudY; ${SKY} void main(){ float e = 1. - vI.x*vI.x; float hide = pow(1. - smoothstep(.38, 1.0, vI.z/uCloudY), 1.6)*smoothstep(4., 38., vI.z); gl_FragColor = vec4(vec3(.72, .8, 1.)*(vI.y > .5 ? uBolt*(26. + 20.*(vI.y - 1.)) : uBranch*44.*vI.y)*e*hide, 1.); }`,
     }));
-    this.uniforms.uCloudY = { value: 170 }; this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 3;
+    this.uniforms.uCloudY = { value: 205 }; this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 0.5; // 먼 건물과 나무 뒤에 그린다
   }
 
   strike(info, eye) {
     const path = boltPath(info.seed, info.distance, info.azimuth); let n = 0;
     const put = (p) => { const x = p.x - eye.x; const y = p.y - eye.y; const z = p.z - eye.z; const k = FAR / Math.hypot(x, z); return [eye.x + x * k, eye.y + y * k, eye.z + z * k]; };
-    const add = (list, main) => { for (let i = 1; i < list.length && n < MAX; i++, n++) { const a = put(list[i - 1]); const b = put(list[i]); [[a, b, -1, 1], [a, b, 1, 1], [b, a, 1, 2], [b, a, -1, 2]].forEach(([p, q, s, w], k) => { const o = (n * 4 + k) * 3; this.pos.set(p, o); this.dir.set(q, o); this.info.set([s, main, w], o); }); } };
+    const add = (list, main) => { for (let i = 1; i < list.length && n < MAX; i++, n++) { const a = put(list[i - 1]); const b = put(list[i]); [[a, b, -1, 1], [a, b, 1, 1], [b, a, 1, 2], [b, a, -1, 2]].forEach(([p, q, s, w], k) => { const o = (n * 4 + k) * 3; this.pos.set(p, o); this.dir.set(q, o); this.info.set([s, main ? 1 + thick(i) : 0.45 * (1 - i / list.length) ** 0.7, w], o); }); } };
+    const thick = (i) => 0.5 + 0.5 * Math.sin(i * 0.37 + info.seed) * Math.sin(i * 0.11 + 1);
     const rough = (list, seed) => { // 화면에서는 소리용 마디보다 잘게 꺾여야 번개답다
       let out = list; let s = seed; const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296 - 0.5; };
       for (let pass = 0; pass < 2; pass++) { const next = [out[0]]; for (let i = 1; i < out.length; i++) { const a = out[i - 1]; const b = out[i]; const l = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) * 0.34; next.push({ x: (a.x + b.x) / 2 + rnd() * l, y: (a.y + b.y) / 2 + rnd() * l * 0.4, z: (a.z + b.z) / 2 + rnd() * l }, b); } out = next; }
       return out;
     };
-    add(rough(path.points, info.seed), 1); for (const b of path.branches) add(rough(b, info.seed + 5), 0);
+    const main = rough(path.points, info.seed); add(main, 1); for (const b of path.branches) add(rough(b, info.seed + 5), 0);
+    // 소리용 가지는 구름 속 높은 데서 갈라진다. 구름 아래 보이는 데에도 가는 가지를 친다
+    let s = info.seed + 11; const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; const seen = main.filter((p) => p.y > info.distance * 0.07 && p.y < info.distance * 0.5);
+    for (let i = 0; i < 6 && seen.length; i++) { const o = seen[Math.floor(rnd() * seen.length)]; const side = rnd() < 0.5 ? -1 : 1; const ax = Math.cos(info.azimuth) * side; const az = -Math.sin(info.azimuth) * side; const list = [{ ...o }]; const steps = 3 + Math.floor(rnd() * 6); const m = info.distance * (0.012 + 0.014 * rnd()); let p = o; for (let k = 0; k < steps; k++) { const out = m * (0.5 + rnd()); p = { x: p.x + ax * out, y: Math.max(5, p.y - m * (0.5 + rnd() * 1.3)), z: p.z + az * out }; list.push(p); } add(rough(list, info.seed + 20 + i), 0); }
     const g = this.mesh.geometry; for (const k of ['position', 'aTo', 'aInfo']) g.attributes[k].needsUpdate = true; g.setDrawRange(0, n * 6);
     const near = 1 / (1 + (info.distance / 2600) ** 2); const d = new THREE.Vector3(Math.sin(info.azimuth), 0.34 + 0.25 * near, Math.cos(info.azimuth)).normalize();
     this.shared.uFlashDir.value.set(d.x, d.y, d.z, 0);
@@ -62,6 +66,6 @@ export class Lightning {
     }
     this.level = sky; this.bolt = line; const s = this.shared;
     s.uFlash.value = sky * (0.5 + 1.1 * Math.min(1, light * 3)); s.uFlashColor.value.setRGB(0.62, 0.72, 1);
-    this.uniforms.uBolt.value = line * (0.5 + 0.5 * (h?.near ?? 0)); this.uniforms.uBranch.value = line * line * 0.9; this.mesh.visible = line > 0.004;
+    this.uniforms.uBolt.value = line * (0.5 + 0.5 * (h?.near ?? 0)); this.uniforms.uBranch.value = line ** 1.5 * 0.9; this.mesh.visible = line > 0.004;
   }
 }

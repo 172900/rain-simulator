@@ -40,7 +40,7 @@ export class OutdoorScene {
   update(dt, w) {
     const s = this.shared; s.uTime.value = w.time; s.uFall.value = w.fall; s.uFallRate.value = w.fallRate; s.uTravel.value.copy(w.windTravel); s.uWind.value.copy(w.windVec); s.uGust.value = w.gust; s.uGustiness.value = 0.25 + 0.7 * w.wind;
     s.uExposure.value = Math.max(1 / 40, dt); s.uLambda.value = 4.1 * Math.max(1, w.rate) ** -0.21; s.uFog.value.copy(w.fog); s.uLampOn.value = w.lamp;
-    s.uAmbient.value.copy(w.zenith).lerp(w.horizon, 0.45).multiplyScalar(1.5); s.uDropSky.value.copy(w.horizon).lerp(w.zenith, 0.2).multiplyScalar(1.9);
+    s.uAmbient.value.copy(w.zenith).lerp(w.horizon, 0.45).multiplyScalar(1.5); s.uDropSky.value.copy(w.horizon).lerp(w.zenith, 0.2).multiplyScalar(1.15 + 0.35 * Math.min(1, w.light * 2.5)); // 방울은 둘레의 하늘을 모아 비추므로 하늘보다 조금만 밝다
     const amount = w.rate <= 0 ? 0 : Math.min(1, 0.06 + 0.94 * w.density ** 1.6); for (const m of [this.ground, { uniforms: this.splash.mesh.material.uniforms }]) { m.uniforms.uPool.value = w.pool; m.uniforms.uAmount.value = amount; }
     for (const h of s.uHits.value) if (h.w > 0) { h.z += dt; if (h.z > 0.9) h.w = 0; }
     this.lamps.update(w); this.rain.update(w); this.lightning.update(dt, w.light);

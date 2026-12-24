@@ -49,15 +49,15 @@ export class Room {
     // 빛: 스탠드(그림자), 방으로 새는 빛, 창에서 드는 하늘빛
     this.spot = new THREE.SpotLight(0xffc08a, 1, 3, 1.32, 0.8, 2); this.spot.position.copy(L).add(new THREE.Vector3(0, 0.02, 0)); this.spot.target.position.set(0.4, 0, 0.42); this.spot.castShadow = true; this.spot.shadow.mapSize.set(1024, 1024); this.spot.shadow.camera.near = 0.03; this.spot.shadow.bias = -0.0006; this.spot.shadow.normalBias = 0.004; this.spot.shadow.radius = 3;
     this.fill = new THREE.PointLight(0xffba80, 1, 4, 2); this.fill.position.set(0.5, 1.45, 0.8);
-    this.day = new THREE.DirectionalLight(0xffffff, 1); this.day.position.set(-0.7, 2.1, -1.5); this.day.target.position.set(0.05, 0.74, 0.4); this.day.castShadow = true; this.day.shadow.mapSize.set(512, 512); Object.assign(this.day.shadow.camera, { left: -1.4, right: 1.4, top: 1.4, bottom: -1.4, near: 0.1, far: 5 }); this.day.shadow.radius = 3; this.day.shadow.bias = -0.004; this.day.shadow.normalBias = 0.02;
+    this.day = new THREE.DirectionalLight(0xffffff, 1); this.day.position.set(-0.7, 2.1, -1.5); this.day.target.position.set(0.05, 0.74, 0.4); this.day.castShadow = true; this.day.shadow.mapSize.set(1024, 1024); Object.assign(this.day.shadow.camera, { left: -1.1, right: 1.1, top: 1.1, bottom: -1.1, near: 0.1, far: 5 }); this.day.shadow.radius = 2; this.day.shadow.bias = -0.0012; this.day.shadow.normalBias = 0.004;
     this.sky = new THREE.HemisphereLight(0xffffff, 0x2a1c12, 1); s.add(this.spot, this.spot.target, this.fill, this.day, this.day.target, this.sky);
 
     // 김: 세로 판 하나에 위로 흐르는 잡음
-    this.steam = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: { value: 0 }, uLight: { value: new THREE.Color() } }, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.); }',
+    this.steam = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uTime: { value: 0 }, uLight: { value: new THREE.Color() } }, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.); }',
       fragmentShader: `varying vec2 u; uniform float uTime; uniform vec3 uLight; ${NOISE}
         void main(){ float t = uTime, y = u.y; float bend = (fbm(vec2(y*1.1 - t*.13, t*.04), 3) - .47)*1.1*y; float x = (u.x - .5 + bend)/mix(.17, .46, y);
-          vec2 q = vec2(x*1.1, y*1.7 - t*.2); q += .55*(vec2(fbm(q + t*.03, 3), fbm(q + 7.3, 3)) - .47); float n = fbm(q*1.5 + 2., 4); float curl = smoothstep(.36, .70, n)*smoothstep(1., .15, abs(x)); float a = curl*smoothstep(0., .07, y)*pow(1. - y, 1.3); gl_FragColor = vec4(uLight, a*.62); }` });
-    const st = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.32).translate(0, 0.16, 0), this.steam); st.position.set(-0.17, DESK + 0.082, 0.4); st.renderOrder = 10; s.add(st);
+          vec2 q = vec2(x*1.1, y*1.7 - t*.2); q += .55*(vec2(fbm(q + t*.03, 3), fbm(q + 7.3, 3)) - .47); float n = fbm(q*1.5 + 2., 4); float curl = smoothstep(.36, .70, n)*smoothstep(1., .15, abs(x)); float a = curl*smoothstep(0., .07, y)*pow(1. - y, 1.3); a *= .62; gl_FragColor = vec4(uLight*a*1.15, a*.45); }` }); // 김은 가리기보다 빛을 흩뜨린다
+    const st = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.40).translate(0, 0.20, 0), this.steam); st.position.set(-0.17, DESK + 0.082, 0.4); st.renderOrder = 10; s.add(st);
   }
 
   update(w, flash) {
@@ -65,7 +65,7 @@ export class Room {
     this.shade.uniforms.uOn.value = lamp; this.bulb.color.setRGB(1, 0.75, 0.45).multiplyScalar(26 * lamp); this.spot.intensity = 2.3 * lamp; this.fill.intensity = 0.3 * lamp;
     this.day.color.copy(w.horizon).multiplyScalar(4.2).add(new THREE.Color(0.62, 0.72, 1).multiplyScalar(flash * 2.6)); this.day.intensity = 1;
     this.sky.color.copy(w.horizon).multiplyScalar(1.6).addScalar(flash * 0.25); this.sky.groundColor.setRGB(0.5, 0.36, 0.25).multiplyScalar(0.05 + day * 0.35); this.sky.intensity = 1;
-    this.steam.uniforms.uTime.value = w.time; this.steam.uniforms.uLight.value.setRGB(0.34 * lamp + day * 0.8 + flash * 0.5, 0.25 * lamp + day * 0.82 + flash * 0.55, 0.19 * lamp + day * 0.86 + flash * 0.7);
+    this.steam.uniforms.uTime.value = w.time; this.steam.uniforms.uLight.value.setRGB(0.34 * lamp + day * 1.1 + flash * 1.1, 0.25 * lamp + day * 1.13 + flash * 1.2, 0.19 * lamp + day * 1.18 + flash * 1.4);
   }
 
   dispose() { this.textures.forEach((t) => t.dispose()); this.scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); o.shadow?.map?.dispose(); }); }

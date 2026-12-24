@@ -10,8 +10,8 @@ export const PRESETS = {
 };
 export const SCENES = { ...PRESETS, window: { ...PRESETS.rain, indoor: 1 } };
 
-export function render({ scene = 'rain', params = {}, seconds = 12, seed = 7, voice, table, solo = null, strikes = [], warm = 1, onEvents } = {}) {
-  const sr = 48000; const e = new Engine(sr, { seed, voice, table });
+export function render({ scene = 'rain', params = {}, seconds = 12, seed = 7, voice, table, tapes, shape, solo = null, near, strikes = [], warm = 1, onEvents } = {}) {
+  const sr = 48000; const e = new Engine(sr, { seed, voice, table, tapes, shape }); if (near !== undefined) e.near = near;
   e.solo = solo; e.set({ drop: 0.5, indoor: 0, volume: 1, ...SCENES[scene], ...params }, true);
   const n = Math.ceil((seconds * sr) / BLOCK) * BLOCK; const w = Math.ceil((warm * sr) / BLOCK) * BLOCK;
   const L = new Float32Array(n); const R = new Float32Array(n); const a = new Float32Array(BLOCK); const b = new Float32Array(BLOCK);

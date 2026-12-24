@@ -9,7 +9,8 @@ const VARIANTS = 20;
 const LEN = 1536; // 32ms
 
 // 방울 하나하나의 파형을 미리 만들어 둔다. 비가 오면 이것을 겹쳐 놓는다.
-export function buildGrains(sr, seed = 99) {
+// shape: rise 부딪는 순간이 커지는 시간(초), hit 넓은 「딱」의 양, short 울림 길이 배수, dark 위쪽을 깎는 정도(먼 방울)
+export function buildGrains(sr, seed = 99, { rise: up = 0.00012, hit: click = 1, short = 1, dark = 0 } = {}) {
   const rng = new Rng(seed);
   const bank = [];
   for (let c = 0; c < CLASSES; c++) {
@@ -18,23 +19,23 @@ export function buildGrains(sr, seed = 99) {
       const fc = CLASS_LOW * 2 ** (c / 2 + rng.range(-0.25, 0.25));
       const g = new Float32Array(LEN);
       // 부딪는 순간: 짧고 넓은 소리. 몸통: 표면이 잠깐 떨리는 소리
-      const tau = 0.0016 + 0.0042 * rng.next() ** 1.5 * clamp(1200 / fc, 0.35, 1.6);
+      const tau = short * (0.0016 + 0.0042 * rng.next() ** 1.5 * clamp(1200 / fc, 0.35, 1.6));
       const hit = 0.00025 + 0.0006 * rng.next();
       const bp = new Biquad().bandpass(fc, 0.75 + 0.5 * rng.next(), sr);
       const bp2 = new Biquad().bandpass(fc * rng.range(1.5, 2.6), 0.8, sr);
       const lp = new Biquad().lowpass(Math.min(fc * 3.2, sr * 0.45), 0.7, sr);
       const wide = rng.range(0.15, 0.5);
       const tail = rng.range(0.05, 0.22); // 뒤따르는 잔물보라
-      const tailTau = rng.range(0.006, 0.011);
+      const tailTau = short * rng.range(0.006, 0.011); const top = [0, 1].map(() => new Biquad().lowpass(Math.min(fc * 1.7, sr * 0.45), 0.7, sr));
       let e = 0;
       for (let i = 0; i < LEN; i++) {
         const t = i / sr;
-        const rise = 1 - Math.exp(-t / 0.00012);
+        const rise = 1 - Math.exp(-t / up);
         const n = rng.bi();
         const x = n * rise * (Math.exp(-t / tau) + tail * Math.exp(-t / tailTau));
-        const k = rng.bi() * rise * Math.exp(-t / hit);
+        const k = click * rng.bi() * rise * Math.exp(-t / hit);
         const fade = i > LEN - 256 ? (LEN - i) / 256 : 1;
-        g[i] = (bp.tick(x) + wide * bp2.tick(x + k) + 0.35 * lp.tick(k)) * fade;
+        const y = bp.tick(x) + wide * bp2.tick(x + k) + 0.35 * lp.tick(k); g[i] = (dark ? top[1].tick(top[0].tick(y)) : y) * fade;
         e += g[i] * g[i];
       }
       const s = 1 / Math.sqrt(e);
@@ -154,10 +155,12 @@ class ClassicBed {
 }
 
 export class Rain {
-  constructor(sr, seed) {
+  constructor(sr, seed, shape) {
     this.sr = sr;
     this.rng = new Rng(seed + 11);
-    this.bank = buildGrains(sr); this.plips = buildPlips(sr); this.taps = buildTaps(sr);
+    // 먼 방울은 「딱」이 없고 위쪽이 깎여 있다
+    const set = (o) => { const bank = buildGrains(sr, 99, o); return { bank, far: o ? buildGrains(sr, 98, { ...o, hit: 0, dark: 1 }) : bank }; };
+    this.sets = [set(shape?.out ?? shape)]; this.sets.push(shape?.win ? set(shape.win) : this.sets[0]); this.plips = buildPlips(sr); this.taps = buildTaps(sr);
     this.ring = new Ring(); this.nearRing = new Ring();
     this.octave = new OctaveBed(sr, seed + 21); this.classic = new ClassicBed(sr, seed + 31);
     const dr = new Rng(seed + 41);
@@ -171,15 +174,15 @@ export class Rain {
   }
 
   // 방울의 밝기 갈래를 고른다
-  pick(center, spread) {
+  pick(center, spread, bank = this.sets[0].bank) {
     const f = center * 2 ** (this.rng.normal() * spread);
     const c = clamp(Math.round(2 * Math.log2(f / CLASS_LOW)), 0, CLASSES - 1);
-    return this.bank[c][(this.rng.u32() >>> 8) % VARIANTS];
+    return bank[c][(this.rng.u32() >>> 8) % VARIANTS];
   }
 
   // v: 지금 쓸 소리 값 한 벌. L, R 에 바탕과 잔방울을, NL, NR 에 가까운 방울을 더한다
   render(L, R, NL, NR, n, v, gust) {
-    const { sr, rng } = this; const dt = n / sr;
+    const { sr, rng } = this; const dt = n / sr; const { bank, far: farBank } = this.sets[v.inside > 0.5 ? 1 : 0]; // 유리를 지난 방울은 모양이 다르다
     const s = this.sway; const slow = s[0].step(dt) * 0.55 + s[1].step(dt) * 0.6 + s[2].step(dt) * 0.45 + s[3].step(dt) * 0.35;
     const lean = this.side[0].step(dt) * 0.7 + this.side[1].step(dt) * 0.7;
     const sway = v.sway * slow + gust * v.gustDb;
@@ -205,9 +208,9 @@ export class Rain {
       const norm = (v.grain * Math.sqrt(sr)) / Math.sqrt((rate * 2 * Math.log(far)) / r2); // 몇 개가 떨어지든 전체 세기는 같다
       while (this.grainLeft < n) {
         const d = Math.sqrt(1 + rng.next() * r2);
-        const a = (norm / d) * (0.55 + 0.9 * rng.next());
-        const near = 1 / d;
-        const pan = rng.bi(); const g = this.pick(v.grainHz * (1 - 0.25 * (1 - near)), v.grainSpread);
+        const a = (norm / d) * (v.heavy > 0 ? Math.exp(Math.min(2.8, rng.normal()) * v.heavy - v.heavy * v.heavy) : 0.55 + 0.9 * rng.next());
+        const near = 1 / d; // heavy: 큰 방울이 드물게 섞이는 정도, air: 멀수록 높은 소리가 먼저 사라지는 정도
+        const pan = rng.bi(); const g = v.air > 0 ? this.pick(v.grainHz * d ** -v.air, v.grainSpread, d > 2.2 ? farBank : bank) : this.pick(v.grainHz * (1 - 0.25 * (1 - near)), v.grainSpread, bank);
         const sg = rng.next() < 0.5 ? -a : a;
         this.ring.add(g, this.grainLeft | 0, sg * Math.sqrt(0.5 * (1 - pan * 0.85)) * Math.SQRT2 * ml, sg * Math.sqrt(0.5 * (1 + pan * 0.85)) * Math.SQRT2 * mr, Math.round(pan * 26));
         this.grainLeft += rng.exp(1) * per;
@@ -225,10 +228,10 @@ export class Rain {
         const pan = rng.bi() * 0.9; const lag = Math.round(pan * 28);
         const gl = a * Math.sqrt(1 - pan * 0.8); const gr = a * Math.sqrt(1 + pan * 0.8);
         const at = this.nearLeft | 0; const sg = rng.next() < 0.5 ? -1 : 1;
-        this.nearRing.add(rng.next() < v.tap ? this.taps[(rng.u32() >>> 8) % 24] : this.pick(v.nearHz, v.nearSpread), at, sg * gl, sg * gr, lag);
-        if (rng.next() < v.splash) this.nearRing.add(this.pick(v.nearHz * 1.8, 0.5), at + Math.round(sr * rng.range(0.004, 0.018)), gl * 0.4, gr * 0.4, lag);
+        this.nearRing.add(rng.next() < v.tap ? this.taps[(rng.u32() >>> 8) % 24] : this.pick(v.nearHz, v.nearSpread, bank), at, sg * gl, sg * gr, lag);
+        if (rng.next() < v.splash) this.nearRing.add(this.pick(v.nearHz * 1.8, 0.5, bank), at + Math.round(sr * rng.range(0.004, 0.018)), gl * 0.4, gr * 0.4, lag);
         if (rng.next() < v.plip) this.nearRing.add(this.plips[(rng.u32() >>> 8) % 24], at + Math.round(sr * rng.range(0.012, 0.03)), gl * 0.5, gr * 0.5, lag);
-        if (this.events.length < 32) this.events.push({ at, pan, dist: d, amp: a });
+        if (this.events.length < 32 && (nr < 2.5 || rng.next() < 2.5 / nr)) this.events.push({ at, pan, dist: d, amp: a }); // 화면에는 1초에 두셋만 알린다
         this.nearLeft += rng.exp(1) * per;
       }
       this.nearLeft -= n;

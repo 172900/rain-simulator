@@ -1,6 +1,7 @@
 // 브라우저 쪽 소리: 켜기 · 멈춤 · 취침 타이머 · 화면과 소식 주고받기. 소리 자체는 engine 폴더가 만든다.
 import code from './worklet.js?bundle';
 import { Conductor } from './engine/conductor.js';
+import tapes from 'virtual:tapes'; // 녹음을 넣은 판에서만 내용이 있다
 
 const FADE_IN = 1.5; const FADE_OUT = 0.45;
 const NAMES = { rainDensity: 'density', rainSpeed: 'speed', windIntensity: 'wind', dropVolume: 'drop', thunderIntensity: 'thunder', volume: 'volume' };
@@ -12,6 +13,13 @@ function keepAlive() {
   const n = 8000; const b = new Uint8Array(44 + n); const v = new DataView(b.buffer); const s = (o, t) => [...t].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });
   s(0, 'RIFF'); v.setUint32(4, 36 + n, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); s(36, 'data'); v.setUint32(40, n, true); b.fill(128, 44);
   const a = document.createElement('audio'); a.loop = true; a.setAttribute('playsinline', ''); a.src = `data:audio/wav;base64,${btoa(String.fromCharCode(...b))}`; return a;
+}
+
+// 압축된 녹음을 풀어 16비트로 줄인다(실수로 두면 메모리를 곱으로 쓴다)
+async function unpack(ctx, { place, i, gain, hits, data }) {
+  const b = await ctx.decodeAudioData(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer);
+  const [L, R] = [0, 1].map((c) => { const x = b.getChannelData(Math.min(c, b.numberOfChannels - 1)); const y = new Int16Array(x.length); for (let k = 0; k < y.length; k++) y[k] = Math.max(-32768, Math.min(32767, Math.round(x[k] * gain * 32767))); return y; });
+  return { place, i, hits, L, R };
 }
 
 export class RainAudio {
@@ -33,10 +41,11 @@ export class RainAudio {
     try {
       // 파일을 더블클릭해 열면 Blob 주소가 막히므로 글자를 그대로 담은 주소를 먼저 쓴다
       const blob = () => URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); await ctx.audioWorklet.addModule(`data:text/javascript;charset=utf-8,${encodeURIComponent(code)}`).catch(() => ctx.audioWorklet.addModule(blob()));
-      this.node = new AudioWorkletNode(ctx, 'rain', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: options }); this.node.port.onmessage = (e) => this.listen(e.data); this.post = (m) => this.node.port.postMessage(m); this.kind = 'worklet';
+      this.node = new AudioWorkletNode(ctx, 'rain', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: options }); this.node.port.onmessage = (e) => this.listen(e.data); this.post = (m, move) => this.node.port.postMessage(m, move); this.kind = 'worklet';
     } catch { // 소리 전용 스레드를 못 쓰는 곳에서는 화면 스레드에서 돌린다
       const c = new Conductor(ctx.sampleRate, options, (m) => this.listen(m)); this.node = ctx.createScriptProcessor(4096, 0, 2); this.node.onaudioprocess = (e) => c.render(e.outputBuffer.getChannelData(0), e.outputBuffer.getChannelData(1), 4096); this.post = (m) => c.set(m); this.kind = 'script';
     }
+    if (tapes.length) await Promise.all(tapes.map((t) => unpack(ctx, t))).then((l) => this.post({ tapes: l }, l.flatMap((t) => [t.L.buffer, t.R.buffer])), (e) => console.warn('녹음을 풀지 못해 코드로 만든 비를 낸다', e));
     this.node.connect(this.gain); this.prop = keepAlive();
     if (navigator.mediaSession) { // 잠금 화면과 이어폰 단추
       if (window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: '빗소리', artist: 'Rain Simulator' });

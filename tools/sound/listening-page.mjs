@@ -34,7 +34,7 @@ for (const s of C.scenes) {
   const enc = all.map((o, i) => {
     const f = path.join(tmp, `${data.scenes.length}-${i}`); writeWav(`${f}.wav`, ...o.x);
     execFileSync('afconvert', ['-f', 'm4af', '-d', 'aac', '-b', '256000', '-q', '127', '-s', '0', `${f}.wav`, `${f}.m4a`]);
-    console.log(`${s.label}\t${o.c.name ?? `실제 비: ${o.c.note}`}\t원래 ${o.lufs.toFixed(1)} LUFS\t맞춘 뒤 ${loudness(...o.x).toFixed(1)} LUFS\t최대 ${(o.peak - over).toFixed(1)} dBFS`);
+    console.log(`${s.label}\t${o.c.name ?? `실제 ${s.what ?? '비'}: ${o.c.note}`}\t원래 ${o.lufs.toFixed(1)} LUFS\t맞춘 뒤 ${loudness(...o.x).toFixed(1)} LUFS\t최대 ${(o.peak - over).toFixed(1)} dBFS`);
     return fs.readFileSync(`${f}.m4a`).toString('base64');
   });
   data.scenes.push({ label: s.label, what: s.what, real: { note: s.real.note, data: enc[0] }, clips: s.clips.map((c, i) => ({ name: c.name, data: enc[i + 1] })) });

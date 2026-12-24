@@ -21,8 +21,8 @@ pre{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);bor
 @media(max-width:480px){.grid{grid-template-columns:repeat(2,1fr)}}
 </style>
 <main>
-<h1>어느 것이 가장 비 같나요?</h1>
-<p>버튼을 누르면 끊김 없이 바뀝니다. 음량은 모두 같고 순서는 섞었습니다. 바람과 천둥은 껐습니다.</p>
+<h1 id="title">어느 것이 가장 비 같나요?</h1>
+<p id="intro">버튼을 누르면 끊김 없이 바뀝니다. 음량은 모두 같고 순서는 섞었습니다. 바람과 천둥은 껐습니다.</p>
 <div id="test">
   <div class="steps" id="steps"></div>
   <button class="real" id="real"></button>
@@ -41,6 +41,7 @@ const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 const shuffle = (n) => { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const fresh = () => ({ at: 0, scenes: DATA.scenes.map((s) => ({ order: shuffle(s.clips.length), best: null, flaws: {}, heard: {} })) });
+if (DATA.scenes.every((s) => s.what)) { const w = DATA.scenes[0].what; $('title').textContent = `어느 것이 가장 ${w} 같나요?`; $('intro').textContent = '버튼을 누르면 끊김 없이 바뀝니다. 음량은 모두 같고 순서는 섞었습니다. 비와 바람은 껐습니다.'; $('hint').textContent = $('hint').textContent.replace('실제 비는', '기준 녹음은'); document.title = document.title.replace('빗소리', `${w} 소리`); }
 let S = load() ?? fresh(), ctx, master, live = null, now = null, busy = 0;
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
 
@@ -81,7 +82,7 @@ function draw() {
   $('next').textContent = k < DATA.scenes.length - 1 ? '다음 장면' : '결과 보기'; $('next').onclick = () => go(k + 1);
 }
 function finish() {
-  $('test').hidden = true; $('end').hidden = false; const lines = [`빗소리 듣기 결과 (${DATA.round})`];
+  $('test').hidden = true; $('end').hidden = false; const lines = [`${DATA.scenes[0].what ?? '빗'}소리 듣기 결과 (${DATA.round})`];
   DATA.scenes.forEach((s, k) => { const st = S.scenes[k]; lines.push('', `■ ${s.label}`, `가장 ${s.what ?? '비'} 같은 것: ${st.best === null ? '안 고름' : s.clips[st.best].name}`); st.order.forEach((c, i) => lines.push(`${LET[i]} = ${s.clips[c].name}${st.flaws[c]?.[0] === NONE ? ` / ${NONE}` : st.flaws[c]?.length ? ` / 거슬림: ${st.flaws[c].join(', ')}` : st.heard[c] ? ' / 거슬림 표시 안 함' : ' (안 들음)'}`)); });
   $('text').textContent = lines.join('\n'); $('credits').textContent = DATA.credits;
 }

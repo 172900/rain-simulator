@@ -1,8 +1,9 @@
 // 녹음에서 쓸 구간만 잘라 크기를 맞추고, 가까운 방울이 난 자리를 찾아 둔다. src/audio/tapes 의 두 파일(<이름>.m4a · <이름>.json)이 이렇게 나왔다. 원본 녹음은 저장소에 없다.
 // 쓰는 법: node tools/sound/build-tape.mjs <설정.json> <결과 폴더>
-// 설정: { kbps, tapes: [{ name, wav, ranges: [[시작, 끝], …], title, creator, license, licenseUrl, page }] }
+// 설정: { kbps, tapes: [{ name, wav, ranges: [[시작, 끝], …], title, creator, license, licenseUrl, page, soften?, shelf? }] }
+//   soften: { over, keep } 는 둘레보다 over dB 넘게 솟은 방울의 넘친 몫을 keep 배로 눕힌다. shelf: [Hz, dB] 는 그 위를 통째로 올리거나 내린다
 import { execFileSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path';
-import { Biquad } from '../../src/audio/engine/dsp.js'; import { readWav, writeWav } from '../lib/wav.mjs'; import { loudness } from './stats.mjs';
+import { Biquad } from '../../src/audio/engine/dsp.js'; import { fft } from '../../src/audio/engine/fft.js'; import { readWav, writeWav } from '../lib/wav.mjs'; import { loudness } from './stats.mjs';
 
 const [conf, out] = process.argv.slice(2); const C = JSON.parse(fs.readFileSync(conf, 'utf8')); const SR = 48000; const JOIN = Math.round(1.2 * SR); fs.mkdirSync(out, { recursive: true });
 
@@ -24,6 +25,17 @@ function tame(chs, top = 0.42) {
   const need = Array.from(pk, (v) => (v > top ? (top / v) ** 0.85 : 1)); const low = need.map((_, k) => Math.min(need[k - 1] ?? 1, need[k], need[k + 1] ?? 1)); let hit = 0; for (const v of need) if (v < 1) hit++;
   return [chs.map((x) => x.map((v, i) => { const q = i / w + 0.5; const k = Math.floor(q); const t = q - k; return v * (low[k] + ((low[k + 1] ?? 1) - low[k]) * (t * t * (3 - 2 * t))); })), hit];
 }
+// 창을 두드리는 방울을 눕힌다. 5ms 창으로 음역 열두 칸의 세기를 보고, 앞뒤 0.3초의 가운데 값보다 솟은 칸만 그 순간에 줄인다. 좌우는 같은 만큼 줄여 자리를 지킨다
+const EDGES = [0, 2, 3, 4, 6, 8, 11, 16, 23, 32, 46, 66, 129]; // 187.5Hz 칸
+function soften([L, R], { over, keep }) {
+  const N = 256; const H = 64; const win = Float64Array.from({ length: N }, (_, i) => Math.sin(((i + 0.5) / N) * Math.PI)); const m = Math.floor((L.length - N) / H); const B = EDGES.length - 1; const E = Array.from({ length: B }, () => new Float64Array(m)); const re = new Float64Array(N); const im = new Float64Array(N);
+  const load = (t) => { for (let i = 0; i < N; i++) { re[i] = L[t * H + i] * win[i]; im[i] = R[t * H + i] * win[i]; } fft(re, im); };
+  for (let t = 0; t < m; t++) { load(t); for (let b = 0; b < B; b++) { let e = 1e-20; for (let k = EDGES[b]; k < EDGES[b + 1]; k++) { const j = (N - k) % N; e += re[k] ** 2 + im[k] ** 2 + re[j] ** 2 + im[j] ** 2; } E[b][t] = 10 * Math.log10(e); } }
+  const G = E.map((e) => { const S = 16; const mid = []; for (let t = 0; t < m; t += S) { const v = []; for (let j = Math.max(0, t - 225); j < Math.min(m, t + 225); j += 3) v.push(e[j]); v.sort((a, b) => a - b); mid.push(v[v.length >> 1]); }
+    const need = e.map((v, t) => { const q = t / S; const k = Math.min(mid.length - 1, q | 0); const base = mid[k] + ((mid[k + 1] ?? mid[k]) - mid[k]) * (q - k); return -Math.max(0, v - base - over) * (1 - keep); }); return need.map((v, t) => (Math.min(v, need[t - 1] ?? 0, need[t + 1] ?? 0) + v) / 2); });
+  const out = [new Float32Array(L.length), new Float32Array(L.length)]; for (let t = 0; t < m; t++) { load(t); for (let b = 0; b < B; b++) { const a = (G[b][Math.max(0, t - 1)] + 2 * G[b][t] + G[b][Math.min(m - 1, t + 1)]) / 4; const g = 10 ** (a / 20); for (let k = EDGES[b]; k < EDGES[b + 1]; k++) { const j = N - k; re[k] *= g; im[k] *= g; if (j < N && j > 128) { re[j] *= g; im[j] *= g; } } } fft(re, im, true); for (let i = 0; i < N; i++) { out[0][t * H + i] += (re[i] * win[i]) / 2; out[1][t * H + i] += (im[i] * win[i]) / 2; } }
+  return out;
+}
 // 가까운 방울: 1~6kHz 의 1ms 크기가 둘레보다 11dB 넘게 솟은 자리
 function onsets([L, R]) {
   const env = [L, R].map((x) => { const a = new Biquad().highpass(1000, 0.7, SR); const b = new Biquad().lowpass(6000, 0.7, SR); const m = Math.floor(x.length / 48); const o = new Float64Array(m); let k = 0; for (let j = 0; j < m; j++) { let s = 0; for (let i = 0; i < 48; i++) { const y = b.tick(a.tick(x[k++])); s += y * y; } o[j] = s; } return o; });
@@ -34,7 +46,7 @@ function onsets([L, R]) {
 
 let bytes = 0;
 for (const t of C.tapes) {
-  let x = level(clean(cut(t))); const g = 10 ** ((-23 - loudness(...x)) / 20); x = x.map((c) => c.map((v) => v * g)); const hits = onsets(x); let bent; [x, bent] = tame(x); const peak = x.reduce((m, c) => c.reduce((q, v) => Math.max(q, Math.abs(v)), m), 0); const room = Math.min(1, 0.98 / peak); // 담을 때만 줄이고 틀 때 되돌린다
+  let x = clean(cut(t)); const real = t.soften ? onsets(x) : null; if (t.soften) x = soften(x, t.soften); if (t.shelf) x = x.map((c) => { const q = new Biquad().highshelf(t.shelf[0], t.shelf[1], SR); return c.map((v) => q.tick(v)); }); x = level(x); const g = 10 ** ((-23 - loudness(...x)) / 20); x = x.map((c) => c.map((v) => v * g)); const hits = real ?? onsets(x); let bent; [x, bent] = tame(x); const peak = x.reduce((m, c) => c.reduce((q, v) => Math.max(q, Math.abs(v)), m), 0); const room = Math.min(1, 0.98 / peak); // 담을 때만 줄이고 틀 때 되돌린다
   writeWav(`${out}/${t.name}.wav`, ...x.map((c) => c.map((v) => v * room))); execFileSync('afconvert', ['-f', 'm4af', '-d', 'aac', '-b', String((C.kbps ?? 160) * 1000), '-q', '127', '-s', '2', `${out}/${t.name}.wav`, `${out}/${t.name}.m4a`]); const size = fs.statSync(`${out}/${t.name}.m4a`).size; bytes += size;
   const info = { title: t.title, creator: t.creator, license: t.license, licenseUrl: t.licenseUrl, page: t.page, ranges: t.ranges, seconds: +(x[0].length / SR).toFixed(2), gain: +(1 / room).toFixed(4), hits }; fs.writeFileSync(`${out}/${t.name}.json`, `{\n${Object.entries(info).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n`);
   console.log(`${t.name.padEnd(14)}  ${(x[0].length / SR).toFixed(1)}초  올린 크기 ${(20 * Math.log10(g)).toFixed(1)}dB  최대 ${(20 * Math.log10(peak)).toFixed(1)}dBFS  방울 ${(hits.length / (x[0].length / SR)).toFixed(1)}개/초  눕힌 순간 ${bent}곳  ${(size / 1024).toFixed(0)}KB`);

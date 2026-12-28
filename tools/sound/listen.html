@@ -13,17 +13,18 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--on);outline-off
 .steps{display:flex;gap:8px;margin:20px 0 16px}.steps button{flex:1}.steps [aria-current=true]{border-color:var(--on);color:var(--on)}
 .real{width:100%;text-align:left;margin-bottom:10px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .clip{height:74px;font-size:24px;font-weight:600;position:relative}.clip small{display:block;font-size:12px;font-weight:400;color:var(--pick);height:16px;line-height:16px}
-.grid.two{grid-template-columns:1fr 1fr}.play{border-color:var(--on);background:#17304a}.box{margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:14px}.box.on{border-color:var(--on)}.time{margin-top:12px;font-variant-numeric:tabular-nums}
+.grid.two{grid-template-columns:1fr 1fr}.grid.four{grid-template-columns:repeat(4,1fr)}.play{border-color:var(--on);background:#17304a}.box{margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:14px}.box.on{border-color:var(--on)}.time{margin-top:12px;font-variant-numeric:tabular-nums}
 .same{margin-top:16px;width:100%}.same[aria-pressed=true]{background:#1d3d2c;border-color:#7fd3a0}
 .box b{font-size:17px}.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chips button{border-radius:99px;padding:6px 13px}.chips [aria-pressed=true]{background:#4a2b2b;border-color:#e08c8c}.chips .none{border-style:dashed}.chips .none[aria-pressed=true]{background:#1d3d2c;border-color:#7fd3a0;border-style:solid}
 .best{margin-top:14px;width:100%}.best[aria-pressed=true]{background:#4b3d18;border-color:var(--pick);color:var(--pick)}
 .row{display:flex;gap:12px;align-items:center;margin-top:16px}.row input{flex:1;accent-color:var(--on)}.next{border-color:var(--on)}
 pre{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;font:inherit;margin:14px 0}[hidden]{display:none!important}
-@media(max-width:480px){.grid{grid-template-columns:repeat(2,1fr)}}
+#boxes.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}#boxes.pair .box{margin-top:0;display:flex;flex-direction:column}#boxes.pair .best{margin-top:auto}#boxes.pair .chips{margin-bottom:14px}
+@media(max-width:560px){.grid,.grid.four{grid-template-columns:repeat(2,1fr)}#boxes.pair{grid-template-columns:1fr}}
 </style>
 <main>
 <h1 id="title">어느 것이 가장 비 같나요?</h1>
-<p id="intro">버튼을 누르면 끊김 없이 바뀝니다. 음량은 모두 같고 순서는 섞었습니다. 바람과 천둥은 껐습니다.</p>
+<p id="intro">버튼을 누르면 끊김 없이 바뀝니다. 음량은 모두 같고 순서는 섞었습니다. <span id="off">바람과 천둥은 껐습니다.</span></p>
 <div id="test">
   <div class="steps" id="steps"></div>
   <button class="real" id="real"></button>
@@ -38,13 +39,13 @@ pre{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);bor
 </main>
 <script>
 const DATA = /*DATA*/;
-const FLAWS = ['지직거림', '웅웅거림', '물방울이 튄다', '단조롭다', '너무 날카롭다', '먹먹하다']; const NONE = '거슬리는 점 없음';
+const FLAWS = ['지직거림', '웅웅거림', '물방울이 튄다', '단조롭다', '너무 날카롭다', '먹먹하다']; const NONE = '거슬리는 점 없음'; const ALL = { 2: '둘이 같게 들린다', 3: '셋 다 별로다', 4: '넷 다 별로다' }; // 하나를 고르지 않는 답
 const KEY = 'rain-listen-' + DATA.round, $ = (id) => document.getElementById(id), LET = 'ABCDEFGH';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 const shuffle = (n) => { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const fresh = () => ({ at: 0, scenes: DATA.scenes.map((s) => ({ order: shuffle(s.clips.length), best: null, same: false, sel: 0, flaws: {}, heard: {} })) });
-const TWO = DATA.scenes.every((s) => s.clips.length === 2); $('hint').textContent = `글자 키 A~${LET[Math.max(...DATA.scenes.map((s) => s.clips.length)) - 1]}${DATA.scenes[0].real ? ', 실제 비는 R' : ''}, 멈춤은 스페이스로도 됩니다.`; if (TWO) $('title').textContent = '어느 쪽이 더 비 같나요?'; if (DATA.why) $('intro').textContent += ` ${DATA.why}`;
+const TWO = DATA.scenes.every((s) => s.clips.length === 2); $('hint').textContent = `글자 키 A~${LET[Math.max(...DATA.scenes.map((s) => s.clips.length)) - 1]}${DATA.scenes[0].real ? ', 실제 비는 R' : ''}, 멈춤은 스페이스로도 됩니다.`; if (TWO) $('title').textContent = '어느 쪽이 더 비 같나요?'; if (DATA.off) $('off').textContent = DATA.off; if (DATA.why) $('intro').textContent += ` ${DATA.why}`;
 if (DATA.scenes.every((s) => s.what)) { const w = DATA.scenes[0].what; $('title').textContent = `어느 것이 가장 ${w} 같나요?`; $('intro').textContent = '버튼을 누르면 끊김 없이 바뀝니다. 음량은 모두 같고 순서는 섞었습니다. 비와 바람은 껐습니다.'; $('hint').textContent = $('hint').textContent.replace('실제 비는', '기준 녹음은'); document.title = document.title.replace('빗소리', `${w} 소리`); }
 let S = load() ?? fresh(), ctx, master, live = null, now = null, busy = 0;
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
@@ -74,22 +75,22 @@ function draw() {
   $('test').hidden = false; $('end').hidden = true;
   $('steps').innerHTML = ''; DATA.scenes.forEach((x, i) => { const b = document.createElement('button'); b.textContent = `${i + 1}. ${x.label}${S.scenes[i].best !== null || S.scenes[i].same ? ' ✓' : ''}`; b.setAttribute('aria-current', i === k); b.onclick = () => go(i); $('steps').append(b); });
   $('real').hidden = !s.real; if (s.real) $('real').textContent = `${now === 0 ? '♪ ' : ''}실제 ${s.what ?? '비'} (녹음, 기준) — ${s.real.note}`; $('real').className = `real${now === 0 ? ' play' : ''}`; $('real').onclick = () => (now === 0 ? stop() : play(0));
-  $('grid').className = `grid${s.clips.length === 2 ? ' two' : ''}`; $('grid').innerHTML = ''; st.order.forEach((c, i) => { const b = document.createElement('button'); b.className = `clip${now === i + 1 ? ' play' : ''}`; b.append(LET[i]); const m = document.createElement('small'); const none = st.flaws[c]?.[0] === NONE; const f = st.flaws[c]?.length; m.textContent = [st.best === c ? '★ 골랐음' : '', none ? '거슬림 없음' : f ? `거슬림 ${f}` : '', !f && st.best !== c && st.heard[c] ? '들음' : ''].filter(Boolean).join(' · '); b.append(m); b.onclick = () => (now === i + 1 ? stop() : play(i + 1)); $('grid').append(b); });
-  // 고르는 단추는 소리가 멈춰 있어도 보인다. 소리가 둘셋이면 저마다 한 칸씩, 더 많으면 방금 누른 것만 보여 준다
+  $('grid').className = `grid${{ 2: ' two', 4: ' four' }[s.clips.length] ?? ''}`; $('boxes').className = s.clips.length === 4 ? 'pair' : ''; $('grid').innerHTML = ''; st.order.forEach((c, i) => { const b = document.createElement('button'); b.className = `clip${now === i + 1 ? ' play' : ''}`; b.append(LET[i]); const m = document.createElement('small'); const none = st.flaws[c]?.[0] === NONE; const f = st.flaws[c]?.length; m.textContent = [st.best === c ? '★ 골랐음' : '', none ? '거슬림 없음' : f ? `거슬림 ${f}` : '', !f && st.best !== c && st.heard[c] ? '들음' : ''].filter(Boolean).join(' · '); b.append(m); b.onclick = () => (now === i + 1 ? stop() : play(i + 1)); $('grid').append(b); });
+  // 고르는 단추는 소리가 멈춰 있어도 보인다. 소리가 넷까지는 저마다 한 칸씩, 더 많으면 방금 누른 것만 보여 준다
   $('boxes').innerHTML = ''; const word = s.what ?? '비';
-  for (const i of s.clips.length <= 3 ? st.order.keys() : [st.sel]) {
+  for (const i of s.clips.length <= 4 ? st.order.keys() : [st.sel]) {
     const c = st.order[i]; const box = document.createElement('div'); box.className = `box${now === i + 1 ? ' on' : ''}`; const h = document.createElement('b'); h.textContent = `${LET[i]} 에서 거슬리는 점`; const chips = document.createElement('div'); chips.className = 'chips';
     for (const f of FLAWS) { const b = document.createElement('button'); const on = st.flaws[c]?.includes(f); b.textContent = f; b.setAttribute('aria-pressed', !!on); b.onclick = () => { st.flaws[c] = on ? st.flaws[c].filter((x) => x !== f) : [...(st.flaws[c] ?? []).filter((x) => x !== NONE), f]; save(); draw(); }; chips.append(b); }
     const none = document.createElement('button'); none.className = 'none'; none.textContent = NONE; none.setAttribute('aria-pressed', st.flaws[c]?.[0] === NONE); none.onclick = () => { st.flaws[c] = st.flaws[c]?.[0] === NONE ? [] : [NONE]; save(); draw(); }; chips.append(none);
     const best = document.createElement('button'); best.className = 'best'; best.setAttribute('aria-pressed', st.best === c); best.textContent = st.best === c ? `★ ${LET[i]} 를 골랐습니다` : `${LET[i]} 가 ${s.clips.length === 2 ? '더' : '가장'} ${word} 같다`; best.onclick = () => { st.best = st.best === c ? null : c; st.same = false; save(); draw(); };
     box.append(h, chips, best); $('boxes').append(box);
   }
-  $('same').hidden = s.clips.length !== 2; $('same').textContent = '둘이 같게 들린다'; $('same').setAttribute('aria-pressed', !!st.same); $('same').onclick = () => { st.same = !st.same; if (st.same) st.best = null; save(); draw(); };
+  $('same').hidden = !ALL[s.clips.length]; $('same').textContent = ALL[s.clips.length]; $('same').setAttribute('aria-pressed', !!st.same); $('same').onclick = () => { st.same = !st.same; if (st.same) st.best = null; save(); draw(); };
   $('next').textContent = k < DATA.scenes.length - 1 ? '다음 장면' : '결과 보기'; $('next').onclick = () => go(k + 1);
 }
 function finish() {
   $('test').hidden = true; $('end').hidden = false; const lines = [`${DATA.scenes[0].what ?? '빗'}소리 듣기 결과 (${DATA.round})`];
-  DATA.scenes.forEach((s, k) => { const st = S.scenes[k]; lines.push('', `■ ${s.label}`, `가장 ${s.what ?? '비'} 같은 것: ${st.same ? '둘이 같게 들린다' : st.best === null ? '안 고름' : s.clips[st.best].name}`); st.order.forEach((c, i) => lines.push(`${LET[i]} = ${s.clips[c].name}${st.flaws[c]?.[0] === NONE ? ` / ${NONE}` : st.flaws[c]?.length ? ` / 거슬림: ${st.flaws[c].join(', ')}` : st.heard[c] ? ' / 거슬림 표시 안 함' : ' (안 들음)'}${st.heard[c] >= 1 ? ` / ${Math.round(st.heard[c])}초 들음` : ''}`)); });
+  DATA.scenes.forEach((s, k) => { const st = S.scenes[k]; lines.push('', `■ ${s.label}`, `가장 ${s.what ?? '비'} 같은 것: ${st.same ? ALL[s.clips.length] : st.best === null ? '안 고름' : s.clips[st.best].name}`); st.order.forEach((c, i) => lines.push(`${LET[i]} = ${s.clips[c].name}${st.flaws[c]?.[0] === NONE ? ` / ${NONE}` : st.flaws[c]?.length ? ` / 거슬림: ${st.flaws[c].join(', ')}` : st.heard[c] ? ' / 거슬림 표시 안 함' : ' (안 들음)'}${st.heard[c] >= 1 ? ` / ${Math.round(st.heard[c])}초 들음` : ''}`)); });
   $('text').textContent = lines.join('\n'); $('credits').textContent = DATA.credits;
 }
 $('stop').onclick = stop; $('vol').oninput = (e) => { if (master) master.gain.setTargetAtTime(e.target.value ** 2, ctx.currentTime, 0.02); };

@@ -4,6 +4,7 @@
 //   천둥: 창가면 유리 필터와 방 울림을 거친다 ───────────────────────┘
 import { Biquad, Limiter, OnePole, Reverb, Smooth, clamp, dbToGain } from './dsp.js';
 import { Pane } from './pane.js';
+import { NewPane } from './panes.js';
 import { Rain } from './rain.js';
 import { TABLE } from './tables.js';
 import { Tape } from './tape.js';
@@ -19,10 +20,10 @@ const OVER_TAPE = -3.5; // 녹음 위에 얹는 가까운 방울은 코드로 �
 const toCode = (d) => { const t = clamp((d - 0.55) / 0.4, 0, 1); return t * t * (3 - 2 * t); };
 
 export class Engine {
-  // table: 코드로 만드는 비의 값을 바꿔 시험할 때만 준다. tape: 녹음. 없으면 비를 모두 코드로 만든다
-  constructor(sr, { seed = 1, table, tape } = {}) {
+  // table: 코드로 만드는 비의 값을 바꿔 시험할 때만 준다. tape: 녹음. 없으면 비를 모두 코드로 만든다. window: 창가 소리(src/audio/window.js)
+  constructor(sr, { seed = 1, table, tape, window = 'first', windowTape } = {}) {
     this.sr = sr; this.seed = seed; this.table = table; this.tape = null; if (tape) this.setTape(tape);
-    this.rain = new Rain(sr, seed, (table ?? TABLE).shape); this.pane = new Pane(sr, seed); this.wind = new Wind(sr, seed); this.thunder = new Thunder(sr, seed);
+    this.rain = new Rain(sr, seed, (table ?? TABLE).shape); this.pane = window === 'first' ? new Pane(sr, seed) : new NewPane(sr, seed, window); if (windowTape) this.pane.setTape(windowTape); this.wind = new Wind(sr, seed); this.thunder = new Thunder(sr, seed);
     this.verb = new Reverb(sr, 3); this.limiter = new Limiter(sr, -1);
     const S = (v, t) => new Smooth(v, t);
     this.p = { density: S(0.5, 0.25), speed: S(1, 0.25), wind: S(0.2, 0.4), drop: S(0.5, 0.15), indoor: S(0, 0.22), volume: S(1, 0.08) };

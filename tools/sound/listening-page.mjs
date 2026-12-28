@@ -1,6 +1,6 @@
 // 이름을 숨기고 바꿔 듣는 비교 페이지를 HTML 하나로 만든다. 녹음이 들어가므로 결과는 저장소 밖에 둔다.
 // 쓰는 법: node tools/sound/listening-page.mjs <설정.json> <결과.html>
-// 설정: { round, credits, loop?: 되풀이 길이(초, 보통 24), why?: 그 길이로 정한 까닭, scenes: [{ label, what?: '천둥', real?: { wav, start, note }, clips: [{ name, wav, start }] }] }  (wav 는 48kHz)
+// 설정: { round, credits, loop?: 되풀이 길이(초, 보통 24), why?: 그 길이로 정한 까닭, off?: 무엇을 껐는지(보통 「바람과 천둥은 껐습니다.」), scenes: [{ label, what?: '천둥', real?: { wav, start, note }, clips: [{ name, wav, start }] }] }  (wav 는 48kHz)
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -25,7 +25,7 @@ function loop({ wav, start = 0 }) {
 }
 const peakOf = (c) => c.reduce((m, x) => x.reduce((q, v) => Math.max(q, Math.abs(v)), m), 0);
 
-const data = { round: C.round, credits: C.credits ?? '', pad: PAD, loop: LOOP, why: C.why, scenes: [] };
+const data = { round: C.round, credits: C.credits ?? '', pad: PAD, loop: LOOP, why: C.why, off: C.off, scenes: [] };
 for (const s of C.scenes) {
   const all = [...(s.real ? [s.real] : []), ...s.clips].map((c) => ({ c, x: loop(c) }));
   for (const o of all) { const l = loudness(...o.x); const g = 10 ** ((LUFS - l) / 20); o.x = o.x.map((x) => x.map((v) => v * g)); o.lufs = l; o.peak = 20 * Math.log10(peakOf(o.x)); }

@@ -1,6 +1,8 @@
 // 조작판. 손잡이 이름과 프리셋, 켜 두기 단추.
 import { Pane } from 'tweakpane';
-import { creator, license, licenseUrl, page, title } from '../audio/tapes/strasbourg.json';
+import strasbourg from '../audio/tapes/strasbourg.json';
+import toulon from '../audio/tapes/toulon.json';
+import { WINDOW } from '../audio/window.js';
 
 export const DEFAULT_PRESET = 'rain';
 export const PRESETS = {
@@ -12,11 +14,12 @@ export const PRESETS = {
 };
 const KNOBS = ['rainDensity', 'windIntensity', 'rainSpeed', 'thunderIntensity'];
 
-// 쓴 녹음의 이름 · 만든 이 · 출처 · 라이선스
+// 쓴 녹음의 이름 · 만든 이 · 출처 · 라이선스. 창가 녹음은 창가에서 그 녹음을 낼 때만 적는다
+const TAPES = WINDOW === 'tape' ? [strasbourg, toulon] : [strasbourg];
 function openCredits() {
   const box = document.createElement('dialog'); box.id = 'credits'; const row = (name, text, href) => { const p = document.createElement('p'); const b = document.createElement('b'); b.textContent = name; let t = document.createTextNode(text); if (href) { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.append(t); t = a; } p.append(b, t); box.append(p); };
-  const h = document.createElement('h2'); h.textContent = '쓴 녹음'; const what = document.createElement('p'); what.textContent = '야외의 보통비는 아래 녹음을 이어 붙인 것입니다. 장마비 · 창가의 비 · 바람 · 천둥은 코드로 만듭니다.'; box.append(h, what);
-  row('제목', title); row('녹음', creator); row('출처', page, page); row('라이선스', license, licenseUrl); row('고친 점', '50초를 잘라 음량을 고르게 하고 압축했습니다.');
+  const h = document.createElement('h2'); h.textContent = '쓴 녹음'; const what = document.createElement('p'); what.textContent = WINDOW === 'tape' ? '야외의 보통비와 창가의 비는 아래 녹음을 이어 붙인 것입니다. 장마비 · 바람 · 천둥은 코드로 만듭니다.' : '야외의 보통비는 아래 녹음을 이어 붙인 것입니다. 장마비 · 창가의 비 · 바람 · 천둥은 코드로 만듭니다.'; box.append(h, what);
+  for (const t of TAPES) { row('제목', t.title); row('녹음', t.creator); row('출처', t.page, t.page); row('라이선스', t.license, t.licenseUrl); row('고친 점', t === strasbourg ? '50초를 잘라 음량을 고르게 하고 압축했습니다.' : '52초를 잘라 튀는 방울을 눕히고 음량을 고르게 한 뒤 압축했습니다.'); }
   const close = document.createElement('button'); close.textContent = '닫기'; close.onclick = () => box.close(); box.append(close); box.onclose = () => box.remove(); box.onclick = (e) => { if (e.target === box) box.close(); }; document.body.append(box); box.showModal();
 }
 

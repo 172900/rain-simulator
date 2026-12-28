@@ -3,14 +3,14 @@ import { BLOCK, Engine } from './engine.js';
 import { Storm } from './storm.js';
 
 export class Conductor {
-  constructor(sr, { seed = 1, params } = {}, tell = () => {}) {
-    this.sr = sr; this.tell = tell; this.engine = new Engine(sr, { seed }); this.storm = new Storm(seed); this.thunder = 0; this.quiet = false; this.hits = []; this.wait = 0;
+  constructor(sr, { seed = 1, params, window } = {}, tell = () => {}) {
+    this.sr = sr; this.tell = tell; this.engine = new Engine(sr, { seed, window }); this.storm = new Storm(seed); this.thunder = 0; this.quiet = false; this.hits = []; this.wait = 0;
     if (params) this.set(params);
   }
 
   // thunder: 천둥 손잡이, quiet: 화면이 안 보여 소식을 줄여도 된다, strike: 화면이 정한 번개
-  set({ thunder, quiet, strike, tape, ...rest }) {
-    if (tape) this.engine.setTape(tape);
+  set({ thunder, quiet, strike, tape, windowTape, ...rest }) {
+    if (tape) this.engine.setTape(tape); if (windowTape) this.engine.pane.setTape(windowTape);
     if (thunder !== undefined) this.thunder = thunder; if (quiet !== undefined) this.quiet = quiet; if (strike) this.engine.strike(strike);
     this.engine.set(rest);
   }

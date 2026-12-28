@@ -6,13 +6,13 @@ import { Biquad, Rng, clamp, dbToGain } from './dsp.js';
 import { fft } from './fft.js';
 import { FEW, line, loudWin, usualSpeed } from './voices.js';
 
-const FRAME = 1 / 60; // 처음 판은 화면 한 장(60Hz)마다 값을 고치고 방울을 떨어뜨렸다
-const PUSH = 10 ** (9.83 / 20); // 처음 판의 눌림틀(문턱 -24dB, 비율 6)이 문턱 아래 소리를 키우는 양. 방울은 문턱에 닿지 않는다
+export const FRAME = 1 / 60; // 처음 판은 화면 한 장(60Hz)마다 값을 고치고 방울을 떨어뜨렸다
+export const PUSH = 10 ** (9.83 / 20); // 처음 판의 눌림틀(문턱 -24dB, 비율 6)이 문턱 아래 소리를 키우는 양. 방울은 문턱에 닿지 않는다
 const HALL = 0.15; const HALL_SEC = 0.4;
 const PART = 512; const SIZE = PART * 2; // 울림을 토막 내어 셈하는 길이
 const LONGEST = 3072;
 // 처음 판이 창가에서 내던 음량(LUFS). 음색은 두고 크기만 다른 장면과 견줄 때의 음량 줄에 맞춘다
-const lift = (d) => loudWin(d) - (line([[0.25, -34.56], [0.5, -28.34], [0.7, -25.07], [1, -21.46]], d) + (d < FEW ? 20 * Math.log10(Math.max(d / FEW, 1e-3)) : 0));
+export const lift = (d) => loudWin(d) - (line([[0.25, -34.56], [0.5, -28.34], [0.7, -25.07], [1, -21.46]], d) + (d < FEW ? 20 * Math.log10(Math.max(d / FEW, 1e-3)) : 0));
 
 // 좌우 두 울림을 한꺼번에 입힌다. 결과는 PART 만큼(11ms) 늦는다
 class Hall {
@@ -40,8 +40,9 @@ class Hall {
 }
 
 export class Pane {
-  constructor(sr, seed) {
-    this.sr = sr; const rng = this.rng = new Rng(seed + 91); const noise = (sec) => Float32Array.from({ length: Math.floor(sr * sec) }, () => rng.bi()); const layer = (sec) => ({ x: noise(sec), at: 0, f: new Biquad(), g: 0 });
+  // loops: 겹마다 2~3초짜리 잡음을 만들어 돌린다. 새 후보(panes.js)는 돌리지 않으므로 만들지 않는다
+  constructor(sr, seed, loops = true) {
+    this.sr = sr; const rng = this.rng = new Rng(seed + 91); const noise = (sec) => Float32Array.from({ length: Math.floor(sr * sec) }, () => rng.bi()); const layer = (sec) => ({ x: loops ? noise(sec) : null, at: 0, f: new Biquad(), g: 0 });
     this.hi = layer(2); this.mid = layer(2); this.lo = layer(2); this.wl = layer(3); this.wm = layer(3); this.wh = layer(3); this.all = [this.hi, this.mid, this.lo, this.wl, this.wm, this.wh];
     this.short = [0, 1, 2, 3].map(() => noise(0.08)); this.one = new Float32Array(LONGEST); this.dl = new Float32Array(8192); this.dr = new Float32Array(8192); this.pos = 0;
     this.glass = [new Biquad().lowpass(1200, 10 ** (0.5 / 20), sr), new Biquad().lowpass(1200, 10 ** (0.5 / 20), sr)]; this.hall = new Hall(sr, rng); this.phase = 0; this.left = 0; this.owed = 0; this.ready = false; this.to = new Float64Array(6); this.bed = new Float32Array(128);
@@ -51,15 +52,19 @@ export class Pane {
   frame(d, speed, wind, events) {
     const { sr } = this; this.phase += FRAME; const p = this.phase; const slow = Math.sin(p * 0.3) * 0.5 + Math.sin(p * 0.17) * 0.5; const fast = Math.sin(p * 0.8) * 0.3 + Math.sin(p * 1.3) * 0.2;
     this.hi.f.bandpass(6000 + slow * 800, 0.4, sr); this.mid.f.bandpass(2000 - d * 1000 + fast * 300, 0.3, sr); this.lo.f.lowpass(400, 10 ** (0.5 / 20), sr); this.wl.f.bandpass(200 + wind * 150, 0.5, sr); this.wm.f.bandpass(600 + wind * 500, 0.8, sr); this.wh.f.bandpass(3000, 1.5, sr);
-    const rate = d * d * 90 * (0.6 + (speed / 3) * 0.8); this.owed += rate * FRAME; for (; this.owed >= 1; this.owed--) this.drop((speed - 0.5) / 2.5, rate, events);
+    const rate = d * d * 90 * (0.6 + (speed / 3) * 0.8); this.shed(rate, (speed - 0.5) / 2.5, events);
   }
 
-  drop(spN, rate, events) {
+  // 이번 장에 떨어질 방울. 처음 판은 고른 간격으로 떨어뜨린다
+  shed(rate, spN, events) { this.owed += rate * FRAME; for (; this.owed >= 1; this.owed--) this.drop(spN, rate, events); }
+
+  // late: 이번 장의 첫머리에서 몇 표본 늦게 떨어지나
+  drop(spN, rate, events, late = 0) {
     const { rng, sr } = this; const kind = rng.next(); let n;
     if (kind < 0.5) n = this.burst(1.2 + rng.next() * 0.8, new Biquad().bandpass((4000 + rng.next() * 2000) * (1 + spN * 0.2), 8 + rng.next() * 6, sr), 0.02 + rng.next() * 0.025, (0.008 + rng.next() * 0.015) / (0.8 + spN * 0.4)); // 유리를 톡
     else if (kind < 0.85) n = this.burst((0.8 + rng.next() * 0.8) * (1 + spN * 0.4), new Biquad().bandpass(1500 + rng.next() * 3000 + spN * 1500, 0.6 + rng.next() * 0.8, sr), (0.03 + rng.next() * 0.04) * (0.8 + spN * 0.5), (0.015 + rng.next() * 0.025) / (0.8 + spN * 0.6)); // 바닥에 투둑
     else n = this.ping((4000 + rng.next() * 5000) * (1 + spN * 0.3), 10 ** ((2 + rng.next() * 3) / 20), (0.015 + rng.next() * 0.02) * (0.8 + spN * 0.5), (0.005 + rng.next() * 0.012) / (0.8 + spN * 0.5)); // 양철에 틱
-    const pan = rng.bi() * (kind < 0.5 ? 0.5 : kind < 0.85 ? 0.7 : 0.8); const a = ((pan + 1) * Math.PI) / 4; const gl = Math.cos(a); const gr = Math.sin(a); const { one, dl, dr, pos } = this; for (let i = 0; i < n; i++) { const k = (pos + i) & 8191; dl[k] += one[i] * gl; dr[k] += one[i] * gr; }
+    const pan = rng.bi() * (kind < 0.5 ? 0.5 : kind < 0.85 ? 0.7 : 0.8); const a = ((pan + 1) * Math.PI) / 4; const gl = Math.cos(a); const gr = Math.sin(a); const { one, dl, dr } = this; const pos = this.pos + late; for (let i = 0; i < n; i++) { const k = (pos + i) & 8191; dl[k] += one[i] * gl; dr[k] += one[i] * gr; }
     if (events.length < 32 && rng.next() < 2.5 / rate) events.push({ at: 0, pan, dist: 1 + 3 * rng.next(), amp: 0.5 + 0.8 * rng.next() }); // 화면에는 1초에 두셋만 알린다
   }
 
@@ -68,11 +73,15 @@ export class Pane {
 
   ping(freq, q, vol, sec) { const { one, sr } = this; const f = new Biquad().highpass(3000, q, sr); const n = Math.min(LONGEST, Math.floor((sec + 0.005) * sr)); let ph = 0; for (let i = 0; i < n; i++) { const t = i / sr / sec; ph += (freq * 0.5 ** Math.min(1, t)) / sr; const u = ph - Math.floor(ph); one[i] = f.tick(u < 0.25 ? 4 * u : u < 0.75 ? 2 - 4 * u : 4 * u - 4) * fall(vol, t); } return n; }
 
+  // 겹마다의 크기: 비 셋 · 바람 셋. k, w: 비와 바람을 음량 줄에 맞추는 배수
+  amounts(d, dev, wind, k, w) {
+    const { to } = this; to[0] = d * 0.2 * (1 + dev * 0.5) * k; to[1] = d * 0.35 * k; to[2] = Math.max(0, (d - 0.5 + dev * 0.3) * 0.5) * k; to[3] = wind * 0.25 * w; to[4] = Math.max(0, (wind - 0.2) * 0.3) * w; to[5] = Math.max(0, (wind - 0.5) * 0.15) * w; return to;
+  }
+
   // L, R 에 gain 배로 더한다. g0, g1: 이번 묶음 첫머리와 끝의 크기
   render(L, R, n, g0, g1, { density: d, speed, wind, drop }, events, part = null) {
     for (this.left -= n / this.sr; this.left <= 0; this.left += FRAME) this.frame(d, speed, wind, events);
-    const dev = (speed - 0.5) / 2.5 - usualSpeed(d); const k = part && !part.includes('bed') ? 0 : dbToGain(lift(d)); const w = part && !part.includes('wind') ? 0 : dbToGain(lift(Math.max(d, FEW))); const { to } = this;
-    to[0] = d * 0.2 * (1 + dev * 0.5) * k; to[1] = d * 0.35 * k; to[2] = Math.max(0, (d - 0.5 + dev * 0.3) * 0.5) * k; to[3] = wind * 0.25 * w; to[4] = Math.max(0, (wind - 0.2) * 0.3) * w; to[5] = Math.max(0, (wind - 0.5) * 0.15) * w;
+    const dev = (speed - 0.5) / 2.5 - usualSpeed(d); const k = part && !part.includes('bed') ? 0 : dbToGain(lift(d)); const w = part && !part.includes('wind') ? 0 : dbToGain(lift(Math.max(d, FEW))); const to = this.amounts(d, dev, wind, k, w);
     const { bed, dl, dr, hall, glass } = this; bed.fill(0);
     for (let q = 0; q < 6; q++) { const o = this.all[q]; const end = to[q]; const from = this.ready ? o.g : end; o.g = end; if (from < 1e-6 && end < 1e-6) continue; const { x, f } = o; for (let i = 0; i < n; i++) { bed[i] += f.tick(x[o.at]) * (from + ((end - from) * i) / n); if (++o.at === x.length) o.at = 0; } } this.ready = true;
     const dg = part && !part.includes('near') ? 0 : clamp(drop, 0, 1) * PUSH * dbToGain(lift(d));

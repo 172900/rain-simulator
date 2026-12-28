@@ -2,10 +2,11 @@
 import { execFileSync } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { readWav } from '../lib/wav.mjs';
 
-const dir = new URL('../../src/audio/tapes/', import.meta.url); let kept;
+const dir = new URL('../../src/audio/tapes/', import.meta.url); const kept = {};
 
-export function productTape() {
-  if (kept) return kept; const { gain, hits } = JSON.parse(fs.readFileSync(new URL('strasbourg.json', dir), 'utf8')); const from = new URL('strasbourg.m4a', dir).pathname; const to = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tape-')), 'a.wav');
+// name: src/audio/tapes 의 녹음 이름. strasbourg 는 야외 보통비, toulon 은 창가 후보 'tape' 가 쓴다
+export function productTape(name = 'strasbourg') {
+  if (kept[name]) return kept[name]; const { gain, hits } = JSON.parse(fs.readFileSync(new URL(`${name}.json`, dir), 'utf8')); const from = new URL(`${name}.m4a`, dir).pathname; const to = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tape-')), 'a.wav');
   try { execFileSync('afconvert', ['-f', 'WAVE', '-d', 'LEF32', from, to]); } catch { execFileSync('ffmpeg', ['-v', 'error', '-i', from, '-c:a', 'pcm_f32le', to]); }
-  const w = readWav(to); fs.rmSync(path.dirname(to), { recursive: true }); return (kept = { hits, L: w.L.map((v) => v * gain), R: w.R.map((v) => v * gain) });
+  const w = readWav(to); fs.rmSync(path.dirname(to), { recursive: true }); return (kept[name] = { hits, L: w.L.map((v) => v * gain), R: w.R.map((v) => v * gain) });
 }

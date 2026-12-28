@@ -1,6 +1,6 @@
 // 「지직거림」을 숫자로 본다. 높은 소리의 짧은 튐을 0.5ms 단위로 재어, 녹음과 우리 소리의 방울 하나가 어떻게 다르게 시작하고 사라지는지 견준다.
 // 쓰는 법: node tools/sound/crackle.mjs 이름=파일.wav@시작초 …
-import { fft } from '../lib/fft.mjs'; import { readWav } from '../lib/wav.mjs';
+import { fft } from '../../src/audio/engine/fft.js'; import { readWav } from '../lib/wav.mjs';
 
 const SR = 48000; const N = 1 << 17; const HOP = 24; // 0.5ms
 export const BAND = [[1000, 2000], [2000, 4000], [4000, 8000], [8000, 16000]];

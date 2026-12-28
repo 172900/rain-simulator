@@ -1,10 +1,11 @@
 // 브라우저 쪽 소리: 켜기 · 멈춤 · 취침 타이머 · 화면과 소식 주고받기. 소리 자체는 engine 폴더가 만든다.
 import code from './worklet.js?bundle';
 import { Conductor } from './engine/conductor.js';
-import tapes from 'virtual:tapes'; // 녹음을 넣은 판에서만 내용이 있다
+import tapeInfo from './tapes/strasbourg.json';
+import tapeUrl from './tapes/strasbourg.m4a?inline'; // 보통비의 바탕이 되는 실제 녹음
 
 const FADE_IN = 1.5; const FADE_OUT = 0.45;
-const NAMES = { rainDensity: 'density', rainSpeed: 'speed', windIntensity: 'wind', dropVolume: 'drop', thunderIntensity: 'thunder', volume: 'volume' };
+const NAMES = { rainDensity: 'density', rainSpeed: 'speed', windIntensity: 'wind', dropVolume: 'drop', thunderIntensity: 'thunder', volume: 'volume', rainFlow: 'flow' };
 
 // 아이폰: 무음 스위치를 켜 두어도 음악 앱처럼 들리게 한다. audioSession 이 없는 옛 버전은 소리 없는 음악을 하나 틀어 두어 같은 효과를 낸다
 function keepAlive() {
@@ -16,15 +17,15 @@ function keepAlive() {
 }
 
 // 압축된 녹음을 풀어 16비트로 줄인다(실수로 두면 메모리를 곱으로 쓴다)
-async function unpack(ctx, { place, i, gain, hits, data }) {
-  const b = await ctx.decodeAudioData(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer);
+async function unpack(ctx) {
+  const { gain, hits } = tapeInfo; const b = await ctx.decodeAudioData(await (await fetch(tapeUrl)).arrayBuffer());
   const [L, R] = [0, 1].map((c) => { const x = b.getChannelData(Math.min(c, b.numberOfChannels - 1)); const y = new Int16Array(x.length); for (let k = 0; k < y.length; k++) y[k] = Math.max(-32768, Math.min(32767, Math.round(x[k] * gain * 32767))); return y; });
-  return { place, i, hits, L, R };
+  return { hits, L, R };
 }
 
 export class RainAudio {
-  constructor({ seed = (Math.random() * 1e9) | 0, voice } = {}) {
-    this.seed = seed; this.voice = voice; this.sent = {}; this.on = false; this.busy = null; this.gust = 0; this.heard = 0;
+  constructor({ seed = (Math.random() * 1e9) | 0 } = {}) {
+    this.seed = seed; this.sent = {}; this.on = false; this.busy = null; this.gust = 0; this.heard = 0;
     this.onStrike = () => {}; this.onHits = () => {}; this.onChange = () => {}; this.sleepAt = 0;
   }
 
@@ -37,7 +38,7 @@ export class RainAudio {
 
   async build() {
     const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' }); this.ctx = ctx;
-    this.gain = ctx.createGain(); this.gain.gain.value = 0; this.gain.connect(ctx.destination); const options = { seed: this.seed, voice: this.voice, params: this.sent };
+    this.gain = ctx.createGain(); this.gain.gain.value = 0; this.gain.connect(ctx.destination); const options = { seed: this.seed, params: this.sent };
     try {
       // 파일을 더블클릭해 열면 Blob 주소가 막히므로 글자를 그대로 담은 주소를 먼저 쓴다
       const blob = () => URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); await ctx.audioWorklet.addModule(`data:text/javascript;charset=utf-8,${encodeURIComponent(code)}`).catch(() => ctx.audioWorklet.addModule(blob()));
@@ -45,7 +46,7 @@ export class RainAudio {
     } catch { // 소리 전용 스레드를 못 쓰는 곳에서는 화면 스레드에서 돌린다
       const c = new Conductor(ctx.sampleRate, options, (m) => this.listen(m)); this.node = ctx.createScriptProcessor(4096, 0, 2); this.node.onaudioprocess = (e) => c.render(e.outputBuffer.getChannelData(0), e.outputBuffer.getChannelData(1), 4096); this.post = (m) => c.set(m); this.kind = 'script';
     }
-    if (tapes.length) await Promise.all(tapes.map((t) => unpack(ctx, t))).then((l) => this.post({ tapes: l }, l.flatMap((t) => [t.L.buffer, t.R.buffer])), (e) => console.warn('녹음을 풀지 못해 코드로 만든 비를 낸다', e));
+    await unpack(ctx).then((t) => { this.post({ tape: t }, [t.L.buffer, t.R.buffer]); this.tape = true; }, (e) => { this.tape = false; console.info('녹음을 풀지 못해 비를 모두 코드로 만든다', e); });
     this.node.connect(this.gain); this.prop = keepAlive();
     if (navigator.mediaSession) { // 잠금 화면과 이어폰 단추
       if (window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: '빗소리', artist: 'Rain Simulator' });

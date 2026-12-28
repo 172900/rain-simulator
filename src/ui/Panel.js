@@ -1,5 +1,6 @@
 // 조작판. 손잡이 이름과 프리셋, 켜 두기 단추.
 import { Pane } from 'tweakpane';
+import { creator, license, licenseUrl, page, title } from '../audio/tapes/strasbourg.json';
 
 export const DEFAULT_PRESET = 'rain';
 export const PRESETS = {
@@ -10,6 +11,14 @@ export const PRESETS = {
   monsoon: { label: '장마비', rainDensity: 1.0, windIntensity: 0.9, rainSpeed: 2.8, thunderIntensity: 0.9 },
 };
 const KNOBS = ['rainDensity', 'windIntensity', 'rainSpeed', 'thunderIntensity'];
+
+// 쓴 녹음의 이름 · 만든 이 · 출처 · 라이선스
+function openCredits() {
+  const box = document.createElement('dialog'); box.id = 'credits'; const row = (name, text, href) => { const p = document.createElement('p'); const b = document.createElement('b'); b.textContent = name; let t = document.createTextNode(text); if (href) { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.append(t); t = a; } p.append(b, t); box.append(p); };
+  const h = document.createElement('h2'); h.textContent = '쓴 녹음'; const what = document.createElement('p'); what.textContent = '야외의 보통비는 아래 녹음을 이어 붙인 것입니다. 장마비 · 창가의 비 · 바람 · 천둥은 코드로 만듭니다.'; box.append(h, what);
+  row('제목', title); row('녹음', creator); row('출처', page, page); row('라이선스', license, licenseUrl); row('고친 점', '50초를 잘라 음량을 고르게 하고 압축했습니다.');
+  const close = document.createElement('button'); close.textContent = '닫기'; close.onclick = () => box.close(); box.append(close); box.onclose = () => box.remove(); box.onclick = (e) => { if (e.target === box) box.close(); }; document.body.append(box); box.showModal();
+}
 
 export function createPanel(params, audio, { onReset } = {}) {
   const pane = new Pane({ title: '비 조절' }); const list = (o) => Object.entries(o).map(([value, text]) => ({ text, value }));
@@ -30,12 +39,14 @@ export function createPanel(params, audio, { onReset } = {}) {
   pane.addBinding(params, 'windIntensity', { label: '바람', min: 0, max: 1, step: 0.01 });
   pane.addBinding(params, 'thunderIntensity', { label: '천둥', min: 0, max: 1, step: 0.01 });
   pane.addBinding(params, 'dropVolume', { label: '방울 소리', min: 0, max: 1, step: 0.01 });
+  pane.addBinding(params, 'rainFlow', { label: '빗발 (야외)', options: { 고르게: 0, '오르내리게 (시험)': 1 } });
   pane.addBlade({ view: 'separator' });
 
   pane.addBinding(params, 'autoTime', { label: '지금 시각' });
   const clock = (v) => { const m = Math.round(v * 60) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
   pane.addBinding(params, 'timeOfDay', { label: '시각', min: 0, max: 24, step: 0.25, format: clock }).on('change', () => { if (refreshing || !params.autoTime) return; params.autoTime = false; refresh(); });
   pane.addBinding(params, 'saver', { label: '절전 (30fps)' });
+  pane.addButton({ title: '쓴 녹음' }).on('click', openCredits);
   if (matchMedia('(max-width: 720px), (max-height: 480px)').matches) pane.expanded = false;
   return { pane, refresh, onReset };
 }

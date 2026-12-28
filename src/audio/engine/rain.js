@@ -66,23 +66,6 @@ function buildPlips(sr, seed = 5) {
   return list;
 }
 
-// 유리를 두드리는 「톡」. 창 녹음 셋을 재 보니 창마다 울리는 높이가 하나로 정해져 있고 5~10ms 에 사라진다.
-function buildTaps(sr, seed = 17) {
-  const rng = new Rng(seed); const list = [];
-  for (let v = 0; v < 24; v++) {
-    const f = 790 * 2 ** (rng.normal() * 0.09); const g = new Float32Array(2400); let e = 0;
-    const modes = [[f, 1, rng.range(0.0045, 0.0085)], [f * rng.range(1.75, 2.1), rng.range(0.15, 0.35), 0.0035], [f * rng.range(0.3, 0.4), rng.range(0.2, 0.5), rng.range(0.008, 0.015)]].map(([a, b, c]) => [a, b, c, rng.next() * TAU]);
-    const bp = new Biquad().bandpass(2800 * 2 ** rng.bi(), 0.8, sr); const hit = rng.range(0.15, 0.5);
-    for (let i = 0; i < g.length; i++) {
-      const t = i / sr; let y = 0; for (const [a, b, c, ph] of modes) y += b * Math.sin(TAU * a * t + ph) * Math.exp(-t / c);
-      g[i] = (y * (1 - Math.exp(-t / 0.00025)) + hit * 3 * bp.tick(rng.bi() * Math.exp(-t / 0.0006))) * Math.min(1, (g.length - i) / 200); e += g[i] * g[i];
-    }
-    for (let i = 0; i < g.length; i++) g[i] /= Math.sqrt(e);
-    list.push(g);
-  }
-  return list;
-}
-
 const RING = 8192;
 const NEAR_SCALE = 12; // near 가 1 이면 코앞의 방울이 최대 크기쯤 된다
 
@@ -124,45 +107,14 @@ class OctaveBed {
   }
 }
 
-// 처음 판의 세 겹 잡음. 필터와 크기는 그대로 두고 좌우와 흔들림, 음역 균형만 고친다.
-class ClassicBed {
-  constructor(sr, seed) {
-    this.sr = sr; this.rng = new Rng(seed); this.phase = 0;
-    const two = () => [new Biquad(), new Biquad()];
-    this.hi = two(); this.mid = two(); this.lo = two(); this.shelf = two(); this.body = two();
-    this.gh = 0; this.gm = 0; this.gl = 0; this.ready = false;
-  }
-
-  render(L, R, n, d, spN, eq, ml, mr) {
-    this.phase += n / this.sr; const p = this.phase; const { sr, rng } = this;
-    const slow = Math.sin(p * 0.3) * 0.5 + Math.sin(p * 0.17) * 0.5; const fast = Math.sin(p * 0.8) * 0.3 + Math.sin(p * 1.3) * 0.2;
-    for (let c = 0; c < 2; c++) {
-      this.hi[c].bandpass(5000 + spN * 3000 + slow * 800, 0.4, sr); this.mid[c].bandpass(2000 - d * 1000 + fast * 300, 0.3, sr);
-      this.lo[c].lowpass(400, 1.06, sr); this.shelf[c].highshelf(eq.shelfHz, eq.shelfDb, sr); this.body[c].peak(eq.bodyHz, 0.6, eq.bodyDb, sr);
-    }
-    const gh = d * 0.2 * (1 + spN * 0.5); const gm = d * 0.35; const gl = Math.max(0, (d - 0.5 + spN * 0.3) * 0.5);
-    if (!this.ready) { this.gh = gh; this.gm = gm; this.gl = gl; this.ready = true; }
-    for (let i = 0; i < n; i++) {
-      const t = (i + 1) / n; const a = this.gh + (gh - this.gh) * t; const b = this.gm + (gm - this.gm) * t; const e = this.gl + (gl - this.gl) * t;
-      const h0 = rng.bi() * 0.39; const hl = rng.bi() * 0.92 + h0; const hr = rng.bi() * 0.92 + h0;
-      const m0 = rng.bi() * 0.63; const mdl = rng.bi() * 0.78 + m0; const mdr = rng.bi() * 0.78 + m0; // 층마다 다른 잡음이어야 서로 겹쳐 커지지 않는다
-      const lw = rng.bi(); // 낮은 층은 좌우가 같아야 한쪽으로 쏠리지 않는다
-      L[i] += this.shelf[0].tick(this.body[0].tick(this.hi[0].tick(hl) * a + this.mid[0].tick(mdl) * b + this.lo[0].tick(lw) * e)) * ml;
-      R[i] += this.shelf[1].tick(this.body[1].tick(this.hi[1].tick(hr) * a + this.mid[1].tick(mdr) * b + this.lo[1].tick(lw) * e)) * mr;
-    }
-    this.gh = gh; this.gm = gm; this.gl = gl;
-  }
-}
-
 export class Rain {
   constructor(sr, seed, shape) {
     this.sr = sr;
     this.rng = new Rng(seed + 11);
     // 먼 방울은 「딱」이 없고 위쪽이 깎여 있다
-    const set = (o) => { const bank = buildGrains(sr, 99, o); return { bank, far: o ? buildGrains(sr, 98, { ...o, hit: 0, dark: 1 }) : bank }; };
-    this.sets = [set(shape?.out ?? shape)]; this.sets.push(shape?.win ? set(shape.win) : this.sets[0]); this.plips = buildPlips(sr); this.taps = buildTaps(sr);
+    this.bank = buildGrains(sr, 99, shape); this.far = shape ? buildGrains(sr, 98, { ...shape, hit: 0, dark: 1 }) : this.bank; this.plips = buildPlips(sr);
     this.ring = new Ring(); this.nearRing = new Ring();
-    this.octave = new OctaveBed(sr, seed + 21); this.classic = new ClassicBed(sr, seed + 31);
+    this.octave = new OctaveBed(sr, seed + 21);
     const dr = new Rng(seed + 41);
     this.sway = [new Drift(dr, 6), new Drift(dr, 2.2), new Drift(dr, 0.7), new Drift(dr, 0.16)]; // 비 전체의 느린 출렁임
     this.side = [new Drift(dr, 3), new Drift(dr, 0.9)]; // 좌우로 쓸고 가는 결
@@ -174,7 +126,7 @@ export class Rain {
   }
 
   // 방울의 밝기 갈래를 고른다
-  pick(center, spread, bank = this.sets[0].bank) {
+  pick(center, spread, bank = this.bank) {
     const f = center * 2 ** (this.rng.normal() * spread);
     const c = clamp(Math.round(2 * Math.log2(f / CLASS_LOW)), 0, CLASSES - 1);
     return bank[c][(this.rng.u32() >>> 8) % VARIANTS];
@@ -182,13 +134,12 @@ export class Rain {
 
   // v: 지금 쓸 소리 값 한 벌. L, R 에 바탕과 잔방울을, NL, NR 에 가까운 방울을 더한다
   render(L, R, NL, NR, n, v, gust) {
-    const { sr, rng } = this; const dt = n / sr; const { bank, far: farBank } = this.sets[v.inside > 0.5 ? 1 : 0]; // 유리를 지난 방울은 모양이 다르다
+    const { sr, rng } = this; const dt = n / sr; const { bank, far: farBank } = this;
     const s = this.sway; const slow = s[0].step(dt) * 0.55 + s[1].step(dt) * 0.6 + s[2].step(dt) * 0.45 + s[3].step(dt) * 0.35;
     const lean = this.side[0].step(dt) * 0.7 + this.side[1].step(dt) * 0.7;
     const sway = v.sway * slow + gust * v.gustDb;
     const ml = dbToGain(sway + lean * v.lean); const mr = dbToGain(sway - lean * v.lean);
 
-    if (v.classic > 0.001) this.classic.render(L, R, n, v.density, v.spN, v.eq, ml * v.classic, mr * v.classic);
     if (v.octaveOn) {
       for (let k = 0; k < 9; k++) {
         const b = this.bandDrift[k]; const q = v.bandSway; const w = v.bandFlutter;
@@ -228,8 +179,8 @@ export class Rain {
         const pan = rng.bi() * 0.9; const lag = Math.round(pan * 28);
         const gl = a * Math.sqrt(1 - pan * 0.8); const gr = a * Math.sqrt(1 + pan * 0.8);
         const at = this.nearLeft | 0; const sg = rng.next() < 0.5 ? -1 : 1;
-        this.nearRing.add(rng.next() < v.tap ? this.taps[(rng.u32() >>> 8) % 24] : this.pick(v.nearHz, v.nearSpread, bank), at, sg * gl, sg * gr, lag);
-        if (rng.next() < v.splash) this.nearRing.add(this.pick(v.nearHz * 1.8, 0.5, bank), at + Math.round(sr * rng.range(0.004, 0.018)), gl * 0.4, gr * 0.4, lag);
+        this.nearRing.add(this.pick(v.nearHz, v.nearSpread), at, sg * gl, sg * gr, lag);
+        if (rng.next() < v.splash) this.nearRing.add(this.pick(v.nearHz * 1.8, 0.5), at + Math.round(sr * rng.range(0.004, 0.018)), gl * 0.4, gr * 0.4, lag);
         if (rng.next() < v.plip) this.nearRing.add(this.plips[(rng.u32() >>> 8) % 24], at + Math.round(sr * rng.range(0.012, 0.03)), gl * 0.5, gr * 0.5, lag);
         if (this.events.length < 32 && (nr < 2.5 || rng.next() < 2.5 / nr)) this.events.push({ at, pan, dist: d, amp: a }); // 화면에는 1초에 두셋만 알린다
         this.nearLeft += rng.exp(1) * per;

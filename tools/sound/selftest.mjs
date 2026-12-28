@@ -26,7 +26,7 @@ say(inside / all > 0.7, `녹음 하나씩 빼고 재기: 항목의 ${((inside / 
 
 // 3. 방울을 끈 판을 잡아내는가
 const one = { i: 0, oct: [-44, -46, -48, -46, -46, -50, -52, -57, -61], sway: 0.4, bandSway: 0.2, bandFlutter: 0.3, grain: 0.011, grainRate: 1200, grainFar: 25, grainHz: 1800, near: 0.1, nearRate: 3.5 };
-const table = { out: [one, { ...one, i: 1 }], win: [one, { ...one, i: 1 }] }; // 방울이 들어 있는 시험용 표
+const table = { rows: [one, { ...one, i: 1 }] }; // 방울이 들어 있는 시험용 표
 const on = render({ table, scene: 'rain', seconds: 11.2 }); const off = render({ table, scene: 'rain', seconds: 11.2, solo: ['bed', 'wind'] });
 const a = analyze(on.L, on.R); const b = analyze(off.L, off.R);
 say(a.burst - b.burst > 1 && a.envKurt > b.envKurt, `방울 끄기: 튀는 정도 ${a.burst.toFixed(2)} → ${b.burst.toFixed(2)}dB, 첨도 ${a.envKurt.toFixed(2)} → ${b.envKurt.toFixed(2)}`);

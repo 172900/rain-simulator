@@ -17,6 +17,16 @@
     }
     #hint.gone { opacity: 0; }
 
+    #credits {
+      margin: auto; width: min(460px, calc(100vw - 32px)); padding: 22px 24px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 14px; background: #131824; color: #e8ecf5; font: 14px/1.55 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    }
+    #credits::backdrop { background: rgba(3, 5, 9, .55); }
+    #credits h2 { font-size: 17px; margin-bottom: 8px; }
+    #credits p { margin-bottom: 8px; overflow-wrap: anywhere; }
+    #credits b { display: block; font-size: 12px; font-weight: 500; color: #98a4ba; }
+    #credits a { color: #9ecbff; }
+    #credits button { margin-top: 8px; padding: 8px 18px; border: 0; border-radius: 8px; background: #d6e2fa; color: #10151f; font: inherit; font-weight: 600; cursor: pointer; }
+
     .tp-dfwv {
       width: 288px !important; max-height: calc(100vh - 16px); overflow-y: auto; border-radius: 12px !important;
       --tp-base-background-color: rgba(14, 18, 27, .74); --tp-base-shadow-color: rgba(0, 0, 0, .35); --tp-base-border-radius: 12px; --tp-blade-value-width: 158px;

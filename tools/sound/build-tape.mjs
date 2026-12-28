@@ -1,6 +1,6 @@
-// 녹음에서 쓸 구간만 잘라 크기를 맞추고, 가까운 방울이 난 자리를 찾아 둔다. 녹음은 저장소에 넣지 않으므로 결과는 저장소 밖에 둔다.
-// 쓰는 법: node tools/sound/build-tapes.mjs <설정.json> <결과 폴더>
-// 설정: { kbps, tapes: [{ name, place: 'out'|'win', i, wav, ranges: [[시작, 끝], …], title, creator, license, page }] }
+// 녹음에서 쓸 구간만 잘라 크기를 맞추고, 가까운 방울이 난 자리를 찾아 둔다. src/audio/tapes 의 두 파일(<이름>.m4a · <이름>.json)이 이렇게 나왔다. 원본 녹음은 저장소에 없다.
+// 쓰는 법: node tools/sound/build-tape.mjs <설정.json> <결과 폴더>
+// 설정: { kbps, tapes: [{ name, wav, ranges: [[시작, 끝], …], title, creator, license, licenseUrl, page }] }
 import { execFileSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path';
 import { Biquad } from '../../src/audio/engine/dsp.js'; import { readWav, writeWav } from '../lib/wav.mjs'; import { loudness } from './stats.mjs';
 
@@ -32,11 +32,11 @@ function onsets([L, R]) {
   const most = Math.round((L.length / SR) * 5); return list.length <= most ? list : list.sort((a, b) => b[2] - a[2]).slice(0, most).sort((a, b) => a[0] - b[0]);
 }
 
-const index = []; let bytes = 0;
+let bytes = 0;
 for (const t of C.tapes) {
   let x = level(clean(cut(t))); const g = 10 ** ((-23 - loudness(...x)) / 20); x = x.map((c) => c.map((v) => v * g)); const hits = onsets(x); let bent; [x, bent] = tame(x); const peak = x.reduce((m, c) => c.reduce((q, v) => Math.max(q, Math.abs(v)), m), 0); const room = Math.min(1, 0.98 / peak); // 담을 때만 줄이고 틀 때 되돌린다
   writeWav(`${out}/${t.name}.wav`, ...x.map((c) => c.map((v) => v * room))); execFileSync('afconvert', ['-f', 'm4af', '-d', 'aac', '-b', String((C.kbps ?? 160) * 1000), '-q', '127', '-s', '2', `${out}/${t.name}.wav`, `${out}/${t.name}.m4a`]); const size = fs.statSync(`${out}/${t.name}.m4a`).size; bytes += size;
-  index.push({ name: t.name, place: t.place, i: t.i, gain: +(1 / room).toFixed(4), sec: +(x[0].length / SR).toFixed(2), hits, credit: { title: t.title, creator: t.creator, license: t.license, page: t.page, ranges: t.ranges } });
-  console.log(`${t.name.padEnd(14)} ${t.place} ${t.i}  ${(x[0].length / SR).toFixed(1)}초  올린 크기 ${(20 * Math.log10(g)).toFixed(1)}dB  최대 ${(20 * Math.log10(peak)).toFixed(1)}dBFS  방울 ${(hits.length / (x[0].length / SR)).toFixed(1)}개/초  눕힌 순간 ${bent}곳  ${(size / 1024).toFixed(0)}KB`);
+  const info = { title: t.title, creator: t.creator, license: t.license, licenseUrl: t.licenseUrl, page: t.page, ranges: t.ranges, seconds: +(x[0].length / SR).toFixed(2), gain: +(1 / room).toFixed(4), hits }; fs.writeFileSync(`${out}/${t.name}.json`, `{\n${Object.entries(info).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n`);
+  console.log(`${t.name.padEnd(14)}  ${(x[0].length / SR).toFixed(1)}초  올린 크기 ${(20 * Math.log10(g)).toFixed(1)}dB  최대 ${(20 * Math.log10(peak)).toFixed(1)}dBFS  방울 ${(hits.length / (x[0].length / SR)).toFixed(1)}개/초  눕힌 순간 ${bent}곳  ${(size / 1024).toFixed(0)}KB`);
 }
-fs.writeFileSync(`${out}/index.json`, JSON.stringify(index)); console.log(`모두 ${(bytes / 1048576).toFixed(2)}MB (HTML 에 넣으면 ${((bytes * 4) / 3 / 1048576).toFixed(2)}MB)`);
+console.log(`모두 ${(bytes / 1048576).toFixed(2)}MB (HTML 에 넣으면 ${((bytes * 4) / 3 / 1048576).toFixed(2)}MB)`);

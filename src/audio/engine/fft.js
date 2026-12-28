@@ -1,4 +1,4 @@
-// 2의 거듭제곱 길이 복소 FFT. 재는 도구에서만 쓴다.
+// 2의 거듭제곱 길이 복소 FFT. 창가의 울림과 재는 도구가 함께 쓴다.
 const cache = new Map();
 
 function plan(n) {

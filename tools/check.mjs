@@ -14,7 +14,7 @@ const get = (f) => page.evaluate(f); const row = (label) => page.locator('.tp-lb
 
 ok('처음에는 소리가 꺼져 있다', !(await get('rain.audio.on')));
 await page.mouse.click(300, 400); await wait(2400);
-ok('화면을 누르면 소리가 켜진다', await get('rain.audio.on && rain.audio.ctx.state === "running"')); ok('소리는 전용 스레드에서 돈다', (await get('rain.audio.kind')) === 'worklet', await get('rain.audio.kind')); ok('화면이 소리의 돌풍을 따른다', await get('rain.audio.live && Number.isFinite(rain.weather.gust) && Number.isFinite(rain.weather.windTravel.x)'));
+ok('화면을 누르면 소리가 켜진다', await get('rain.audio.on && rain.audio.ctx.state === "running"')); ok('소리는 전용 스레드에서 돈다', (await get('rain.audio.kind')) === 'worklet', await get('rain.audio.kind')); ok('녹음을 풀어 쓴다', (await get('rain.audio.tape')) === true); ok('빗발은 고른 그대로가 처음 값이다', (await get('rain.params.rainFlow')) === 0); ok('화면이 소리의 돌풍을 따른다', await get('rain.audio.live && Number.isFinite(rain.weather.gust) && Number.isFinite(rain.weather.windTravel.x)'));
 const level = () => page.evaluate(async () => { const a = rain.audio; const an = a.ctx.createAnalyser(); an.fftSize = 32768; a.gain.connect(an); await new Promise((r) => setTimeout(r, 900)); const b = new Float32Array(an.fftSize); an.getFloatTimeDomainData(b); a.gain.disconnect(an); return 20 * Math.log10(Math.sqrt(b.reduce((s, v) => s + v * v, 0) / b.length) + 1e-9); });
 const rain = await level(); ok('빗소리가 실제로 나온다', rain > -45 && rain < -8, `${rain.toFixed(1)} dBFS`);
 
@@ -25,6 +25,8 @@ for (const [label, key] of [['비의 양', 'rainDensity'], ['빗줄기 빠르기
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2, { steps: 4 }); await page.mouse.up(); await wait(120); const after = await get(`rain.params.${key}`); ok(`손잡이: ${label}`, before !== after, `${(+before).toFixed(2)} → ${(+after).toFixed(2)}`);
 }
 ok('시각을 움직이면 「지금 시각」이 꺼진다', !(await get('rain.params.autoTime')));
+await row('빗발').locator('select').selectOption({ label: '오르내리게 (시험)' }); await wait(100); ok('빗발을 시험 후보로 바꿀 수 있다', (await get('rain.params.rainFlow')) === 1); await row('빗발').locator('select').selectOption({ label: '고르게' });
+await page.getByRole('button', { name: '쓴 녹음' }).click(); const credit = await page.locator('#credits').innerText(); ok('쓴 녹음의 이름 · 만든 이 · 출처 · 라이선스가 나온다', ['Pluie matinale', 'Cavro', 'archive.org/details/aporee_73423_85806', 'Public Domain Mark'].every((t) => credit.includes(t))); await page.getByRole('button', { name: '닫기' }).click(); await wait(150); ok('쓴 녹음 창이 닫힌다', (await page.locator('#credits').count()) === 0);
 await row('장면').locator('select').selectOption({ label: '창가 책상' }); await wait(1500); ok('창가로 바뀐다', await get('rain.params.sceneMode === "window" && !!rain.scene.drops'));
 const n0 = await get('rain.scene.drops.list.length'); await wait(700); ok('유리 방울이 쌓인다', n0 > 50, `${n0}개`);
 const hits = await page.evaluate(async () => { let n = 0; const f = rain.scene.hits.bind(rain.scene); rain.scene.hits = (l, d) => { n += l.length; f(l, d); }; await new Promise((r) => setTimeout(r, 4000)); return n; }); ok('들린 방울이 유리에 붙는다', hits > 0, `4초에 ${hits}개`);
@@ -54,5 +56,8 @@ const load = await page.evaluate(async () => { // 화소마다 헛계산을 시�
 await wait(9000); const low = await get('rain.quality'); const down = await get('window.__seen.splice(0)'); await get('window.__burn = 0'); await wait(9000); const back = await get('rain.quality'); const up = await get('window.__seen'); const say = (l) => l.map(([t, q]) => `${t.toFixed(1)}초 ${Math.round(q * 100)}%`).join(', ');
 ok('그리기가 정말 버거우면 화질을 낮춘다', low < 0.9, `한 장 ${load.toFixed(0)}ms: ${say(down) || '그대로'}`); ok('버거울 때 화질이 오르내리지 않는다', down.every(([, q], i) => q < (down[i - 1]?.[1] ?? 1)));
 ok('여유가 생기면 화질이 100% 로 돌아온다', back === 1 && up.length <= 2, say(up) || '그대로');
+// 녹음을 풀지 못하는 브라우저인 척한다: 비를 모두 코드로 만들어 이어 간다
+const poor = await ctx.newPage(); poor.on('pageerror', (e) => errors.push(e.message)); poor.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 200)); }); await poor.addInitScript(() => { BaseAudioContext.prototype.decodeAudioData = () => Promise.reject(new DOMException('풀 수 없는 소리', 'EncodingError')); }); await poor.goto(pathToFileURL(file).href + '?seed=5'); await poor.waitForFunction('window.rain?.scene'); await poor.mouse.click(300, 400); await wait(2600);
+const bare = await poor.evaluate(async () => { const a = rain.audio; const an = a.ctx.createAnalyser(); an.fftSize = 32768; a.gain.connect(an); await new Promise((r) => setTimeout(r, 900)); const b = new Float32Array(an.fftSize); an.getFloatTimeDomainData(b); return [a.tape, 20 * Math.log10(Math.sqrt(b.reduce((s, v) => s + v * v, 0) / b.length) + 1e-9)]; }); ok('녹음을 못 풀면 코드로 만든 비가 나온다', bare[0] === false && Math.abs(bare[1] - rain) < 4, `${bare[1].toFixed(1)} dBFS`); await poor.close();
 ok('콘솔 오류가 없다', !errors.length, errors.slice(0, 3).join(' / ')); ok('바깥 요청이 없다', !outside.length, outside[0] ?? '');
 await browser.close(); console.log(bad ? `\n${bad}개 실패` : '\n모두 통과'); process.exit(bad ? 1 : 0);

@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
 import { defineConfig } from 'vite';
@@ -12,16 +11,6 @@ const bundleText = {
     const r = await build({ entryPoints: [id.slice(0, -7)], bundle: true, write: false, minify: true, format: 'iife', target: 'es2022', metafile: true });
     for (const f of Object.keys(r.metafile.inputs)) this.addWatchFile(path.resolve(f));
     return `export default ${JSON.stringify(r.outputFiles[0].text)}`;
-  },
-};
-
-// 녹음한 비를 바탕으로 쓰는 판. TAPES=<build-tapes.mjs 가 만든 폴더> 를 주고 빌드할 때만 녹음이 들어간다. 평소에는 빈 목록이다
-const tapes = {
-  name: 'tapes', resolveId: (id) => (id === 'virtual:tapes' ? '\0tapes' : null),
-  load(id) {
-    if (id !== '\0tapes') return null; const dir = process.env.TAPES; if (!dir) return 'export default []';
-    const list = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8')).map(({ name, place, i, gain, hits, credit }) => ({ place, i, gain, hits, credit: `${credit.title} — ${credit.creator} (${credit.page})`, data: fs.readFileSync(path.join(dir, `${name}.m4a`)).toString('base64') }));
-    return `export default ${JSON.stringify(list)}`;
   },
 };
 
@@ -39,6 +28,6 @@ const oneFile = {
 };
 
 export default defineConfig({
-  plugins: [bundleText, tapes, oneFile],
+  plugins: [bundleText, oneFile],
   build: { assetsInlineLimit: 1e9, cssCodeSplit: false, modulePreload: false, chunkSizeWarningLimit: 1500, rollupOptions: { output: { inlineDynamicImports: true } } },
 });

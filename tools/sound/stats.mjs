@@ -1,5 +1,5 @@
 // 소리 결을 숫자로 잰다. 녹음과 우리 소리를 언제나 같은 자로 잰다.
-import { fft } from '../lib/fft.mjs';
+import { fft } from '../../src/audio/engine/fft.js';
 
 export const SR = 48000;
 export const OCTAVES = [63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];

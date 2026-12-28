@@ -4,9 +4,9 @@ import { Biquad, Rng, clamp } from './dsp.js';
 const STEP = 0.25; // 토막 고를 때 보는 크기 표의 간격(초)
 
 export class Tape {
-  // L, R 은 -23 LUFS 로 맞춘 소리(실수 또는 16비트), hits 는 녹음 속 가까운 방울이 난 자리 [초, 좌우, 크기]
-  constructor(sr, { L, R, hits = [] }, seed) {
-    this.sr = sr; this.L = L; this.R = R; this.hits = hits; this.rng = new Rng(seed + 72); this.len = L.length; this.old = []; this.a = null; this.b = null; this.unit = L instanceof Int16Array ? 1 / 32767 : 1; // 브라우저는 메모리를 아끼려고 16비트로 준다
+  // L, R 은 -23 LUFS 로 맞춘 소리(실수 또는 16비트), hits 는 녹음 속 가까운 방울이 난 자리 [초, 좌우, 크기]. keep: 피할 요즘 토막 수(녹음이 길면 늘린다)
+  constructor(sr, { L, R, hits = [] }, seed, keep = 4) {
+    this.sr = sr; this.keep = keep; this.L = L; this.R = R; this.hits = hits; this.rng = new Rng(seed + 72); this.len = L.length; this.old = []; this.a = null; this.b = null; this.unit = L instanceof Int16Array ? 1 / 32767 : 1; // 브라우저는 메모리를 아끼려고 16비트로 준다
     const w = Math.round(STEP * sr); this.rms = new Float32Array(Math.floor(this.len / w)); for (let k = 0; k < this.rms.length; k++) { let e = 0; for (let i = k * w; i < (k + 1) * w; i += 4) e += L[i] * L[i] + R[i] * R[i]; this.rms[k] = 10 * Math.log10(e * this.unit * this.unit + 1e-9); }
     this.shelf = [new Biquad(), new Biquad()]; this.tl = new Float32Array(128); this.tr = new Float32Array(128);
   }
@@ -21,7 +21,7 @@ export class Tape {
       this.old.forEach((o, i) => { const over = Math.max(0, Math.min(at + size, o.to) - Math.max(at, o.at)) / sr; const near = Math.max(0, 1.5 - Math.abs(at - o.at) / sr); s += (over * 0.5 + near * 4) * (i + 1) / this.old.length; });
       if (s < score) { score = s; best = at; }
     }
-    this.old.push({ at: best, to: best + size }); if (this.old.length > 4) this.old.shift();
+    this.old.push({ at: best, to: best + size }); if (this.old.length > this.keep) this.old.shift();
     let h = 0; while (h < this.hits.length && this.hits[h][0] * sr < best) h++;
     return { pos: best, end: best + size, fade, in: 0, h };
   }

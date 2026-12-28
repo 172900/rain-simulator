@@ -1,18 +1,21 @@
 // 녹음에서 쓸 구간만 잘라 크기를 맞추고, 가까운 방울이 난 자리를 찾아 둔다. src/audio/tapes 의 두 파일(<이름>.m4a · <이름>.json)이 이렇게 나왔다. 원본 녹음은 저장소에 없다.
 // 쓰는 법: node tools/sound/build-tape.mjs <설정.json> <결과 폴더>
-// 설정: { kbps, tapes: [{ name, wav, ranges: [[시작, 끝], …], title, creator, license, licenseUrl, page, soften?, shelf? }] }
+// 설정: { kbps, tapes: [{ name, wav, ranges: [[시작, 끝], …], title, creator, license, licenseUrl, page, soften?, shelf?, eq?, lean?, kbps? }] }
 //   soften: { over, keep } 는 둘레보다 over dB 넘게 솟은 방울의 넘친 몫을 keep 배로 눕힌다. shelf: [Hz, dB] 는 그 위를 통째로 올리거나 내린다
+//   eq: [[Hz, Q, dB], …] 는 좁은 통의 울림처럼 한 자리만 솟은 것을 깎는다. lean: [[Hz, Q, dB], …] 는 그 자리에서 좌우가 같은 몫을 dB 만큼 키우고 다른 몫을 그만큼 줄인다
 import { execFileSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path';
 import { Biquad } from '../../src/audio/engine/dsp.js'; import { fft } from '../../src/audio/engine/fft.js'; import { readWav, writeWav } from '../lib/wav.mjs'; import { loudness } from './stats.mjs';
 
 const [conf, out] = process.argv.slice(2); const C = JSON.parse(fs.readFileSync(conf, 'utf8')); const SR = 48000; const JOIN = Math.round(1.2 * SR); fs.mkdirSync(out, { recursive: true });
 
-// 떨어진 구간은 1.2초씩 겹쳐 하나로 잇는다
+// 떨어진 구간은 크기를 서로 맞추고 1.2초씩 겹쳐 하나로 잇는다
 function cut({ wav, ranges }) {
-  const w = readWav(wav); if (w.rate !== SR) throw new Error(`48kHz 가 아니다: ${wav}`); const parts = ranges.map(([a, b]) => [w.L, w.R].map((x) => x.slice(Math.round(a * SR), Math.min(w.frames, Math.round(b * SR)))));
+  const w = readWav(wav); if (w.rate !== SR) throw new Error(`48kHz 가 아니다: ${wav}`); const parts = ranges.map(([a, b]) => [w.L, w.R].map((x) => x.slice(Math.round(a * SR), Math.min(w.frames, Math.round(b * SR))))); const l = parts.map((c) => loudness(...c)); parts.forEach((c, k) => c.forEach((x) => { const g = 10 ** ((l[0] - l[k]) / 20); for (let i = 0; i < x.length; i++) x[i] *= g; }));
   return parts.reduce((acc, p) => acc.map((x, c) => { const y = p[c]; const o = new Float32Array(x.length + y.length - JOIN); o.set(x); for (let i = 0; i < y.length; i++) { const at = x.length - JOIN + i; if (i < JOIN) { const t = (i / JOIN) * Math.PI * 0.5; o[at] = x[at] * Math.cos(t) + y[i] * Math.sin(t); } else o[at] = y[i]; } return o; }));
 }
 function clean(chs) { return chs.map((x) => { const a = new Biquad().highpass(45, 0.7, SR); const b = new Biquad().highpass(45, 0.7, SR); return x.map((v) => b.tick(a.tick(v))); }); } // 녹음기의 아주 낮은 떨림을 뺀다
+const peaks = (x, list) => { const f = list.map(([hz, q, db]) => new Biquad().peak(hz, q, db, SR)); return x.map((v) => f.reduce((y, b) => b.tick(y), v)); };
+function lean([L, R], list) { const m = peaks(L.map((v, i) => (v + R[i]) / 2), list); const s = peaks(L.map((v, i) => (v - R[i]) / 2), list.map(([hz, q, db]) => [hz, q, -db])); return [m.map((v, i) => v + s[i]), m.map((v, i) => v - s[i])]; }
 // 5초보다 느린 음량 변화만 절반쯤 편다. 결은 건드리지 않는다
 function level(chs, half = 0.6) {
   const w = Math.round(SR * 0.5); const n = Math.ceil(chs[0].length / w); const e = Float64Array.from({ length: n }, (_, k) => { let s = 0; for (const x of chs) for (let i = k * w; i < Math.min(x.length, (k + 1) * w); i++) s += x[i] * x[i]; return 10 * Math.log10(s / w + 1e-12); });
@@ -46,9 +49,9 @@ function onsets([L, R]) {
 
 let bytes = 0;
 for (const t of C.tapes) {
-  let x = clean(cut(t)); const real = t.soften ? onsets(x) : null; if (t.soften) x = soften(x, t.soften); if (t.shelf) x = x.map((c) => { const q = new Biquad().highshelf(t.shelf[0], t.shelf[1], SR); return c.map((v) => q.tick(v)); }); x = level(x); const g = 10 ** ((-23 - loudness(...x)) / 20); x = x.map((c) => c.map((v) => v * g)); const hits = real ?? onsets(x); let bent; [x, bent] = tame(x); const peak = x.reduce((m, c) => c.reduce((q, v) => Math.max(q, Math.abs(v)), m), 0); const room = Math.min(1, 0.98 / peak); // 담을 때만 줄이고 틀 때 되돌린다
-  writeWav(`${out}/${t.name}.wav`, ...x.map((c) => c.map((v) => v * room))); execFileSync('afconvert', ['-f', 'm4af', '-d', 'aac', '-b', String((C.kbps ?? 160) * 1000), '-q', '127', '-s', '2', `${out}/${t.name}.wav`, `${out}/${t.name}.m4a`]); const size = fs.statSync(`${out}/${t.name}.m4a`).size; bytes += size;
-  const info = { title: t.title, creator: t.creator, license: t.license, licenseUrl: t.licenseUrl, page: t.page, ranges: t.ranges, seconds: +(x[0].length / SR).toFixed(2), gain: +(1 / room).toFixed(4), hits }; fs.writeFileSync(`${out}/${t.name}.json`, `{\n${Object.entries(info).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n`);
+  let x = clean(cut(t)); if (t.eq) x = x.map((c) => peaks(c, t.eq)); if (t.lean) x = lean(x, t.lean); const real = t.soften ? onsets(x) : null; if (t.soften) x = soften(x, t.soften); if (t.shelf) x = x.map((c) => { const q = new Biquad().highshelf(t.shelf[0], t.shelf[1], SR); return c.map((v) => q.tick(v)); }); x = level(x); const g = 10 ** ((-23 - loudness(...x)) / 20); x = x.map((c) => c.map((v) => v * g)); const hits = real ?? onsets(x); let bent; [x, bent] = tame(x); const peak = x.reduce((m, c) => c.reduce((q, v) => Math.max(q, Math.abs(v)), m), 0); const room = Math.min(1, 0.98 / peak); // 담을 때만 줄이고 틀 때 되돌린다
+  writeWav(`${out}/${t.name}.wav`, ...x.map((c) => c.map((v) => v * room))); execFileSync('afconvert', ['-f', 'm4af', '-d', 'aac', '-b', String((t.kbps ?? C.kbps ?? 160) * 1000), '-q', '127', '-s', '2', `${out}/${t.name}.wav`, `${out}/${t.name}.m4a`]); const size = fs.statSync(`${out}/${t.name}.m4a`).size; bytes += size;
+  const info = { title: t.title, creator: t.creator, license: t.license, licenseUrl: t.licenseUrl, page: t.page, ranges: t.ranges, eq: t.eq, lean: t.lean, seconds: +(x[0].length / SR).toFixed(2), gain: +(1 / room).toFixed(4), hits }; fs.writeFileSync(`${out}/${t.name}.json`, `{\n${Object.entries(info).filter(([, v]) => v !== undefined).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n`);
   console.log(`${t.name.padEnd(14)}  ${(x[0].length / SR).toFixed(1)}초  올린 크기 ${(20 * Math.log10(g)).toFixed(1)}dB  최대 ${(20 * Math.log10(peak)).toFixed(1)}dBFS  방울 ${(hits.length / (x[0].length / SR)).toFixed(1)}개/초  눕힌 순간 ${bent}곳  ${(size / 1024).toFixed(0)}KB`);
 }
 console.log(`모두 ${(bytes / 1048576).toFixed(2)}MB (HTML 에 넣으면 ${((bytes * 4) / 3 / 1048576).toFixed(2)}MB)`);

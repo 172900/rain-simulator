@@ -6,6 +6,7 @@ import { Biquad, Limiter, OnePole, Reverb, Smooth, clamp, dbToGain } from './dsp
 import { Pane } from './pane.js';
 import { NewPane } from './panes.js';
 import { Rain } from './rain.js';
+import { SILLS, Sill } from './sill.js';
 import { TABLE } from './tables.js';
 import { Tape } from './tape.js';
 import { Thunder } from './thunder.js';
@@ -23,7 +24,7 @@ export class Engine {
   // table: 코드로 만드는 비의 값을 바꿔 시험할 때만 준다. tape: 녹음. 없으면 비를 모두 코드로 만든다. window: 창가 소리(src/audio/window.js)
   constructor(sr, { seed = 1, table, tape, window = 'first', windowTape } = {}) {
     this.sr = sr; this.seed = seed; this.table = table; this.tape = null; if (tape) this.setTape(tape);
-    this.rain = new Rain(sr, seed, (table ?? TABLE).shape); this.pane = window === 'first' ? new Pane(sr, seed) : new NewPane(sr, seed, window); if (windowTape) this.pane.setTape(windowTape); this.wind = new Wind(sr, seed); this.thunder = new Thunder(sr, seed);
+    this.rain = new Rain(sr, seed, (table ?? TABLE).shape); this.pane = window === 'first' ? new Pane(sr, seed) : SILLS[window] ? new Sill(sr, seed, window) : new NewPane(sr, seed, window); if (windowTape) this.pane.setTape(windowTape); this.wind = new Wind(sr, seed); this.thunder = new Thunder(sr, seed);
     this.verb = new Reverb(sr, 3); this.limiter = new Limiter(sr, -1);
     const S = (v, t) => new Smooth(v, t);
     this.p = { density: S(0.5, 0.25), speed: S(1, 0.25), wind: S(0.2, 0.4), drop: S(0.5, 0.15), indoor: S(0, 0.22), volume: S(1, 0.08) };

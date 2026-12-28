@@ -8,40 +8,45 @@
 :root{color-scheme:dark;--bg:#12161b;--card:#1b2128;--line:#2c353f;--text:#e8edf2;--dim:#9aa7b4;--on:#7cc4ff}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
 main{max-width:760px;margin:0 auto;padding:28px 20px 40px}h1{font-size:22px;margin:0 0 4px}p{margin:0;color:var(--dim)}
-button,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}button{cursor:pointer}
+button,textarea,.line{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}button{cursor:pointer}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--on);outline-offset:2px}
+#scene{display:block;width:100%;height:min(36vh,430px);object-fit:cover;border-radius:14px;margin-bottom:18px}
 #cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
 .card{border:1px solid var(--line);border-radius:14px;padding:12px}.card.on{border-color:var(--on)}
 .play{width:100%;display:flex;align-items:center;gap:12px;text-align:left;font-variant-numeric:tabular-nums}.play b{font-size:24px;line-height:1.3}.play span{color:var(--dim);font-size:14px}.on .play{border-color:var(--on);background:#17304a}.on .play span{color:var(--text)}
 .pick{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:6px;margin-top:8px}.pick button{padding:8px 4px;font-size:15px;border-radius:10px}
 .pick [aria-pressed=true]{background:#1d3d2c;border-color:#7fd3a0}.pick [data-v=ok][aria-pressed=true]{background:#4b3d18;border-color:#ffd479}.pick [data-v=no][aria-pressed=true]{background:#4a2b2b;border-color:#e08c8c}
 #none{width:100%;margin-top:12px}#none[aria-pressed=true]{background:#4a2b2b;border-color:#e08c8c}
+textarea::placeholder,.line::placeholder{color:var(--dim)}.line{width:100%;margin-top:6px;padding:8px 12px;font-size:15px;border-radius:10px;cursor:text}
 label[for=note]{display:block;margin:20px 0 6px}textarea{width:100%;min-height:76px;resize:vertical;cursor:text}
 .bar{position:sticky;bottom:0;display:flex;gap:12px;align-items:center;margin-top:16px;padding:12px 0;background:var(--bg)}.bar input{flex:1;min-width:60px;accent-color:var(--on)}.next{border-color:var(--on)}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;font:inherit;margin:14px 0}[hidden]{display:none!important}
 @media(max-width:600px){#cards{grid-template-columns:1fr}}
 </style>
 <main>
+<img id="scene" alt="시뮬레이터의 창가 밤 장면" hidden>
 <h1>어떤 창가 비를 떠올리나요?</h1>
-<p id="intro">완성된 소리를 고르는 것이 아니라 어느 쪽으로 만들지 정하는 자리입니다. 여섯은 느낌이 서로 다르고, 음량은 같게 맞추고 순서는 섞었습니다. 누를 때마다 처음부터 나옵니다.</p>
+<p id="intro"></p>
 <div id="test">
   <div id="cards"></div>
-  <button id="none">여섯 다 아니다</button>
-  <label for="note">떠올리는 창가 비가 있으면 적어 주세요 (안 써도 됩니다)</label>
+  <button id="none"></button>
+  <label for="note">전체에 대해 할 말이 있으면 적어 주세요 (안 써도 됩니다)</label>
   <textarea id="note" maxlength="1000"></textarea>
   <div class="bar"><button id="stop">멈춤</button><label for="vol">크기</label><input id="vol" type="range" min="0" max="1" step="0.01" value="0.9"><button class="next" id="next">결과 보기</button></div>
-  <p>글자 키 A~F 로도 듣고, 스페이스로 멈춥니다.</p>
+  <p id="keys"></p>
 </div>
 <div id="end" hidden><p style="margin-top:20px"></p><b>고른 결과입니다. 복사해서 보내 주세요.</b><pre id="text"></pre><div class="bar"><button id="copy" class="next">복사</button><button id="back">다시 듣기</button><button id="reset">처음부터</button></div><p id="credits" style="font-size:13px;white-space:pre-line"></p></div>
 </main>
 <script>
 const DATA = /*DATA*/;
 const CLIPS = DATA.scenes[0].clips, KEY = 'rain-listen-' + DATA.round, LET = 'ABCDEFGH', $ = (id) => document.getElementById(id);
+const NONE = `${['', '하나', '둘', '셋', '넷', '다섯', '여섯'][CLIPS.length]} 다 아니다`;
+$('intro').textContent = DATA.intro; $('none').textContent = NONE; $('keys').textContent = `글자 키 A~${LET[CLIPS.length - 1]} 로도 듣고, 스페이스로 멈춥니다.`; if (DATA.image) { $('scene').src = DATA.image; }
 const PICK = { yes: '이 느낌이다', ok: '괜찮다', no: '아니다' };
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 const shuffle = (n) => { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const fresh = () => ({ order: shuffle(CLIPS.length), pick: {}, was: null, heard: {}, note: '', end: false });
+const fresh = () => ({ order: shuffle(CLIPS.length), pick: {}, was: null, heard: {}, line: {}, note: '', end: false });
 const mm = (v) => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`;
 let S = load() ?? fresh(), ctx, master, live = null, now = null; // now: 듣는 자리(0부터), live: 지금 나는 소리
 const bufs = [];
@@ -64,12 +69,13 @@ function build() {
     const card = document.createElement('div'); card.className = 'card'; const b = document.createElement('button'); b.className = 'play'; b.append(Object.assign(document.createElement('b'), { textContent: LET[i] }), document.createElement('span')); b.onclick = () => toggle(i);
     const pick = document.createElement('div'); pick.className = 'pick'; pick.setAttribute('role', 'group'); pick.setAttribute('aria-label', `${LET[i]} 의 느낌`);
     for (const [v, label] of Object.entries(PICK)) { const q = document.createElement('button'); q.dataset.v = v; q.textContent = label; q.onclick = () => { if (S.pick[c] === v) delete S.pick[c]; else S.pick[c] = v; S.was = null; save(); draw(); }; pick.append(q); }
-    card.append(b, pick); return card;
+    const line = Object.assign(document.createElement('input'), { className: 'line', type: 'text', maxLength: 200, placeholder: '어떤 느낌인지 한 줄 (안 써도 됩니다)', value: S.line[c] ?? '' }); line.setAttribute('aria-label', `${LET[i]} 에 적는 글`); line.oninput = () => { S.line[c] = line.value; save(); };
+    card.append(b, pick, line); return card;
   })); $('note').value = S.note; draw();
 }
 const allNo = () => S.order.every((c) => S.pick[c] === 'no');
 function draw() {
-  $('test').hidden = $('intro').hidden = S.end; $('end').hidden = !S.end; if (S.end) return finish();
+  $('test').hidden = $('intro').hidden = S.end; $('end').hidden = !S.end; $('scene').hidden = S.end || !DATA.image; if (S.end) return finish();
   [...$('cards').children].forEach((card, i) => {
     const c = S.order[i]; card.classList.toggle('on', now === i); const h = S.heard[c] ?? 0;
     card.querySelector('span').textContent = now === i ? (live ? `듣는 중 ${mm((ctx.currentTime - live.t) % DATA.loop)} / ${mm(DATA.loop)}` : '여는 중') : h ? `▶ 다시 듣기 · ${Math.max(1, Math.round(h))}초 들음` : '▶ 듣기';
@@ -78,8 +84,8 @@ function draw() {
 }
 function finish() {
   const lines = [`창가 비 방향 듣기 결과 (${DATA.round})`, '']; const at = (v) => S.order.flatMap((c, i) => (S.pick[c] === v ? LET[i] : []));
-  if (allNo()) lines.push('여섯 다 아니다'); else for (const [v, label] of [...Object.entries(PICK), [undefined, '안 고름']]) if (v || at(v).length) lines.push(`${label}: ${at(v).join(', ') || '없음'}`);
-  lines.push(''); S.order.forEach((c, i) => lines.push(`${LET[i]} = ${CLIPS[c].name} / ${PICK[S.pick[c]] ?? '안 고름'} / ${S.heard[c] ? `${Math.max(1, Math.round(S.heard[c]))}초 들음` : '안 들음'}`));
+  if (allNo()) lines.push(NONE); else for (const [v, label] of [...Object.entries(PICK), [undefined, '안 고름']]) if (v || at(v).length) lines.push(`${label}: ${at(v).join(', ') || '없음'}`);
+  lines.push(''); S.order.forEach((c, i) => lines.push(`${LET[i]} = ${CLIPS[c].name} / ${PICK[S.pick[c]] ?? '안 고름'} / ${S.heard[c] ? `${Math.max(1, Math.round(S.heard[c]))}초 들음` : '안 들음'}${S.line[c]?.trim() ? `\n    ${S.line[c].trim()}` : ''}`));
   if (S.note.trim()) lines.push('', `적은 글: ${S.note.trim()}`);
   $('text').textContent = lines.join('\n'); $('credits').textContent = DATA.credits;
 }
@@ -89,7 +95,7 @@ $('stop').onclick = stop; $('vol').oninput = (e) => { if (master) master.gain.se
 $('next').onclick = () => { stop(); S.end = true; save(); draw(); scrollTo(0, 0); }; $('back').onclick = () => { S.end = false; save(); draw(); }; $('reset').onclick = () => { S = fresh(); save(); build(); };
 $('copy').onclick = async () => { const t = $('text').textContent; try { await navigator.clipboard.writeText(t); } catch { const r = document.createRange(); r.selectNodeContents($('text')); const q = getSelection(); q.removeAllRanges(); q.addRange(r); document.execCommand('copy'); } $('copy').textContent = '복사했습니다'; setTimeout(() => ($('copy').textContent = '복사'), 1500); };
 setInterval(() => { if (now === null || !live) return; if (ctx.state === 'running') { S.heard[S.order[now]] += 0.5; save(); } draw(); }, 500);
-addEventListener('keydown', (e) => { if (e.metaKey || e.ctrlKey || e.altKey || S.end || e.target.tagName === 'TEXTAREA') return; const i = e.code.startsWith('Key') ? LET.indexOf(e.code[3]) : -1; if (i >= 0 && i < CLIPS.length) toggle(i); else if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); stop(); } }); // 한글 자판이어도 글쇠 자리로 알아본다
+addEventListener('keydown', (e) => { if (e.metaKey || e.ctrlKey || e.altKey || S.end || e.target.matches('textarea, .line')) return; const i = e.code.startsWith('Key') ? LET.indexOf(e.code[3]) : -1; if (i >= 0 && i < CLIPS.length) toggle(i); else if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); stop(); } }); // 한글 자판이어도 글쇠 자리로 알아본다
 build();
 </script>
 </html>

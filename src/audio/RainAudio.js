@@ -5,7 +5,7 @@ import tapeInfo from './tapes/strasbourg.json';
 import tapeUrl from './tapes/strasbourg.m4a?inline'; // 보통비의 바탕이 되는 실제 녹음
 
 const FADE_IN = 1.5; const FADE_OUT = 0.45;
-const NAMES = { rainDensity: 'density', rainSpeed: 'speed', windIntensity: 'wind', dropVolume: 'drop', thunderIntensity: 'thunder', volume: 'volume', rainFlow: 'flow' };
+const NAMES = { rainDensity: 'density', rainSpeed: 'speed', windIntensity: 'wind', dropVolume: 'drop', thunderIntensity: 'thunder', volume: 'volume' };
 
 // 아이폰: 무음 스위치를 켜 두어도 음악 앱처럼 들리게 한다. audioSession 이 없는 옛 버전은 소리 없는 음악을 하나 틀어 두어 같은 효과를 낸다
 function keepAlive() {

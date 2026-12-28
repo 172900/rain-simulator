@@ -25,7 +25,7 @@ export class Engine {
     this.rain = new Rain(sr, seed, (table ?? TABLE).shape); this.pane = new Pane(sr, seed); this.wind = new Wind(sr, seed); this.thunder = new Thunder(sr, seed);
     this.verb = new Reverb(sr, 3); this.limiter = new Limiter(sr, -1);
     const S = (v, t) => new Smooth(v, t);
-    this.p = { density: S(0.5, 0.25), speed: S(1, 0.25), wind: S(0.2, 0.4), drop: S(0.5, 0.15), indoor: S(0, 0.22), volume: S(1, 0.08), flow: S(0, 1) };
+    this.p = { density: S(0.5, 0.25), speed: S(1, 0.25), wind: S(0.2, 0.4), drop: S(0.5, 0.15), indoor: S(0, 0.22), volume: S(1, 0.08) };
     this.mix = S(0, 0.7); this.g = { tape: 0, code: 0, pane: 0, near: 0, out: 0, vol: 0 }; this.glass = [0, 1].map(() => ({ lp: new OnePole(330, sr), pk: new Biquad().peak(3600, 1, 12, sr) }));
     const b = () => new Float32Array(BLOCK);
     this.ol = b(); this.or = b(); this.nl = b(); this.nr = b(); this.wl = b(); this.wr = b(); this.tl = b(); this.tr = b(); this.dl = b(); this.dr = b();
@@ -53,7 +53,7 @@ export class Engine {
     // 야외의 비. 녹음과 코드는 서로 다른 소리라 세기의 합이 늘 같게 섞는다
     const rl = dbToGain(v.level); const dev = spN - usualSpeed(d); // 크기는 앞 묶음이 끝난 값에서 이어 간다. 안 그러면 넘어갈 때 계단이 진다
     const tapeShare = tape && on('tape') ? rain * part(Math.cos(mix * Math.PI * 0.5)) * out : 0; const tapeTo = tapeShare * dbToGain(loudOut(d) - TAPE_LUFS + gust * 1.5 + dev * 2); const codeTo = rain * part(Math.sin(mix * Math.PI * 0.5)) * out * rl;
-    if (tapeTo + g.tape > 1e-5) tape.render(ol, or, n, g.tape, tapeTo, { dev, flow: p.flow.v, events: tapeShare > 0.35 && d > 0.02 ? this.rain.events : null });
+    if (tapeTo + g.tape > 1e-5) tape.render(ol, or, n, g.tape, tapeTo, { dev, events: tapeShare > 0.35 && d > 0.02 ? this.rain.events : null });
     if (!on('bed') || codeTo + g.code < 1e-5) v.octaveOn = false; if (!on('grain') || codeTo + g.code < 1e-5) v.grain = 0; if (!on('near') || out < 1e-3) v.near = 0; if (tape) v.near *= dbToGain(OVER_TAPE * (1 - mix));
     if (rain && out > 1e-3) this.rain.render(tl, tr, nl, nr, n, v, gust);
     if (codeTo + g.code > 1e-5) for (let k = 0; k < TONE.length; k++) { const q = v.tone[k]; if (Math.abs(q) < 0.05 || TONE[k] > this.sr * 0.45) continue; const [a, b] = this.tone[k]; a.peak(TONE[k], 2.8, q, this.sr); b.peak(TONE[k], 2.8, q, this.sr); for (let i = 0; i < n; i++) { tl[i] = a.tick(tl[i]); tr[i] = b.tick(tr[i]); } }

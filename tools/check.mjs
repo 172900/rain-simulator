@@ -14,7 +14,7 @@ const get = (f) => page.evaluate(f); const row = (label) => page.locator('.tp-lb
 
 ok('처음에는 소리가 꺼져 있다', !(await get('rain.audio.on')));
 await page.mouse.click(300, 400); await wait(2400);
-ok('화면을 누르면 소리가 켜진다', await get('rain.audio.on && rain.audio.ctx.state === "running"')); ok('소리는 전용 스레드에서 돈다', (await get('rain.audio.kind')) === 'worklet', await get('rain.audio.kind')); ok('녹음을 풀어 쓴다', (await get('rain.audio.tape')) === true); ok('빗발은 고른 그대로가 처음 값이다', (await get('rain.params.rainFlow')) === 0); ok('화면이 소리의 돌풍을 따른다', await get('rain.audio.live && Number.isFinite(rain.weather.gust) && Number.isFinite(rain.weather.windTravel.x)'));
+ok('화면을 누르면 소리가 켜진다', await get('rain.audio.on && rain.audio.ctx.state === "running"')); ok('소리는 전용 스레드에서 돈다', (await get('rain.audio.kind')) === 'worklet', await get('rain.audio.kind')); ok('녹음을 풀어 쓴다', (await get('rain.audio.tape')) === true); ok('화면이 소리의 돌풍을 따른다', await get('rain.audio.live && Number.isFinite(rain.weather.gust) && Number.isFinite(rain.weather.windTravel.x)'));
 const level = () => page.evaluate(async () => { const a = rain.audio; const an = a.ctx.createAnalyser(); an.fftSize = 32768; a.gain.connect(an); await new Promise((r) => setTimeout(r, 900)); const b = new Float32Array(an.fftSize); an.getFloatTimeDomainData(b); a.gain.disconnect(an); return 20 * Math.log10(Math.sqrt(b.reduce((s, v) => s + v * v, 0) / b.length) + 1e-9); });
 const rain = await level(); ok('빗소리가 실제로 나온다', rain > -45 && rain < -8, `${rain.toFixed(1)} dBFS`);
 
@@ -25,7 +25,6 @@ for (const [label, key] of [['비의 양', 'rainDensity'], ['빗줄기 빠르기
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2, { steps: 4 }); await page.mouse.up(); await wait(120); const after = await get(`rain.params.${key}`); ok(`손잡이: ${label}`, before !== after, `${(+before).toFixed(2)} → ${(+after).toFixed(2)}`);
 }
 ok('시각을 움직이면 「지금 시각」이 꺼진다', !(await get('rain.params.autoTime')));
-await row('빗발').locator('select').selectOption({ label: '오르내리게 (시험)' }); await wait(100); ok('빗발을 시험 후보로 바꿀 수 있다', (await get('rain.params.rainFlow')) === 1); await row('빗발').locator('select').selectOption({ label: '고르게' });
 await page.getByRole('button', { name: '쓴 녹음' }).click(); const credit = await page.locator('#credits').innerText(); ok('쓴 녹음의 이름 · 만든 이 · 출처 · 라이선스가 나온다', ['Pluie matinale', 'Cavro', 'archive.org/details/aporee_73423_85806', 'Public Domain Mark'].every((t) => credit.includes(t))); await page.getByRole('button', { name: '닫기' }).click(); await wait(150); ok('쓴 녹음 창이 닫힌다', (await page.locator('#credits').count()) === 0);
 await row('장면').locator('select').selectOption({ label: '창가 책상' }); await wait(1500); ok('창가로 바뀐다', await get('rain.params.sceneMode === "window" && !!rain.scene.drops'));
 const n0 = await get('rain.scene.drops.list.length'); await wait(700); ok('유리 방울이 쌓인다', n0 > 50, `${n0}개`);

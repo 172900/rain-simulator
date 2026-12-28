@@ -39,7 +39,6 @@ export function createPanel(params, audio, { onReset } = {}) {
   pane.addBinding(params, 'windIntensity', { label: '바람', min: 0, max: 1, step: 0.01 });
   pane.addBinding(params, 'thunderIntensity', { label: '천둥', min: 0, max: 1, step: 0.01 });
   pane.addBinding(params, 'dropVolume', { label: '방울 소리', min: 0, max: 1, step: 0.01 });
-  pane.addBinding(params, 'rainFlow', { label: '빗발 (야외)', options: { 고르게: 0, '오르내리게 (시험)': 1 } });
   pane.addBlade({ view: 'separator' });
 
   pane.addBinding(params, 'autoTime', { label: '지금 시각' });

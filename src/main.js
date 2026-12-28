@@ -15,7 +15,7 @@ const seed = Number(query.get('seed') ?? Math.floor(Math.random() * 1e9)); // ?s
 const hours = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
 
 const { label, ...start } = PRESETS[DEFAULT_PRESET];
-const params = { ...start, dropVolume: 0.5, rainFlow: 0, volume: 0.8, timeOfDay: hours(), autoTime: true, sceneMode: 'outdoor', saver: false };
+const params = { ...start, dropVolume: 0.5, volume: 0.8, timeOfDay: hours(), autoTime: true, sceneMode: 'outdoor', saver: false };
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.autoClear = false; document.body.prepend(renderer.domElement);

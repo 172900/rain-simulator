@@ -28,7 +28,7 @@ npm run build    # dist/rain-simulator.html 하나로 묶기
 npm test         # 만들고, 소리와 화면을 시험하기
 ```
 
-시험은 Playwright 의 Chromium 과, 녹음을 푸는 맥의 `afconvert`(또는 `ffmpeg`)를 씁니다. 소리는 늘 음소거로 돌립니다.
+시험은 Playwright 의 Chromium 과, 녹음을 푸는 맥의 `afconvert`(또는 `ffmpeg`)를 씁니다. 소리는 늘 음소거로 돌립니다. `npm run check -- --webkit` 은 음소거여도 진짜 소리 장치를 열어, 도중에 이어폰 연결이 바뀌면 소리 항목이 떨어질 수 있습니다.
 
 | 명령 | 하는 일 |
 |---|---|

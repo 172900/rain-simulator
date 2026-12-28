@@ -1,6 +1,6 @@
 // 이름을 숨기고 바꿔 듣는 비교 페이지를 HTML 하나로 만든다. 녹음이 들어가므로 결과는 저장소 밖에 둔다.
 // 쓰는 법: node tools/sound/listening-page.mjs <설정.json> <결과.html>
-// 설정: { round, credits, loop?: 되풀이 길이(초, 보통 24), why?: 그 길이로 정한 까닭, off?: 무엇을 껐는지(보통 「바람과 천둥은 껐습니다.」), scenes: [{ label, what?: '천둥', real?: { wav, start, note }, clips: [{ name, wav, start }] }] }  (wav 는 48kHz)
+// 설정: { round, page?: 페이지 틀(보통 listen.html, 방향만 고를 때는 direction.html), credits, loop?: 되풀이 길이(초, 보통 24), why?: 그 길이로 정한 까닭, off?: 무엇을 껐는지(보통 「바람과 천둥은 껐습니다.」), scenes: [{ label, what?: '천둥', real?: { wav, start, note }, clips: [{ name, wav, start }] }] }  (wav 는 48kHz)
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -40,5 +40,5 @@ for (const s of C.scenes) {
   const real = s.real && { note: s.real.note, data: enc.shift() }; data.scenes.push({ label: s.label, what: s.what, real, clips: s.clips.map((c, i) => ({ name: c.name, data: enc[i] })) });
 }
 fs.rmSync(tmp, { recursive: true });
-const html = fs.readFileSync(new URL('./listen.html', import.meta.url), 'utf8').replace('/*DATA*/', () => JSON.stringify(data));
+const html = fs.readFileSync(new URL(C.page ?? 'listen.html', import.meta.url), 'utf8').replace('/*DATA*/', () => JSON.stringify(data));
 fs.writeFileSync(out, html); console.log(path.basename(out), `${(html.length / 1e6).toFixed(1)}MB`);

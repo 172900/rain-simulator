@@ -25,8 +25,18 @@ async function unpack(ctx) {
 
 export class RainAudio {
   constructor({ seed = (Math.random() * 1e9) | 0 } = {}) {
-    this.seed = seed; this.sent = {}; this.on = false; this.busy = null; this.gust = 0; this.heard = 0;
+    this.seed = seed; this.sent = {}; this.on = false; this.cut = false; this.busy = null; this.gust = 0; this.heard = 0;
     this.onStrike = () => {}; this.onHits = () => {}; this.onChange = () => {}; this.sleepAt = 0;
+  }
+
+  // on 은 사람이 켜 두었는가, cut 은 켜 두었는데 브라우저가 멈췄는가(이어폰을 빼거나 전화가 왔을 때)
+  get sounding() { return this.on && !this.cut; }
+
+  // 스스로 되살리지는 않는다. 이어폰을 뺐는데 스피커로 소리가 터지면 안 된다. 단추를 「소리 켜기」로 돌려 두고, 사람이 누르거나 브라우저가 이어 줄 때 서서히 다시 커진다
+  watch() {
+    const cut = this.on && this.ctx.state !== 'running'; if (cut === this.cut) return; this.cut = cut; if (navigator.mediaSession) navigator.mediaSession.playbackState = cut ? 'paused' : 'playing';
+    if (cut) { const g = this.gain.gain; const t = this.ctx.currentTime; g.cancelScheduledValues(0); g.setValueAtTime(0, t); g.linearRampToValueAtTime(1, t + FADE_IN); } else this.plan();
+    this.onChange();
   }
 
   // 화면이 소리에서 온 소식(돌풍 · 번개)을 믿어도 되는가
@@ -37,7 +47,7 @@ export class RainAudio {
   }
 
   async build() {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' }); this.ctx = ctx;
+    const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' }); this.ctx = ctx; ctx.onstatechange = () => this.watch();
     this.gain = ctx.createGain(); this.gain.gain.value = 0; this.gain.connect(ctx.destination); const options = { seed: this.seed, params: this.sent };
     try {
       // 파일을 더블클릭해 열면 Blob 주소가 막히므로 글자를 그대로 담은 주소를 먼저 쓴다
@@ -57,18 +67,18 @@ export class RainAudio {
   ramp(to, sec) { const g = this.gain.gain; const t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(to, t + sec); }
 
   async play() {
-    if (this.on) return; this.on = true; this.onChange();
+    if (this.sounding) return; const back = this.cut; this.on = true; this.onChange();
     this.busy ??= this.build(); await this.busy; if (!this.on) return;
-    this.prop?.play().catch(() => {}); await this.ctx.resume(); if (!this.on) return;
+    this.prop?.play().catch(() => {}); await this.ctx.resume(); if (!this.on || back) return; // 끊겼다 이어지는 것은 watch 가 맡는다
     this.ramp(1, FADE_IN); this.plan(); if (navigator.mediaSession) navigator.mediaSession.playbackState = 'playing';
   }
 
   async pause() {
-    if (!this.on) return; this.on = false; this.sleepAt = 0; this.onChange(); await this.busy; this.ramp(0, FADE_OUT); this.prop?.pause(); if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused';
+    if (!this.on) return; this.on = false; this.cut = false; this.sleepAt = 0; this.onChange(); await this.busy; this.ramp(0, FADE_OUT); this.prop?.pause(); if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused';
     clearTimeout(this.off); this.off = setTimeout(() => { if (!this.on) this.ctx.suspend(); }, FADE_OUT * 1000 + 80);
   }
 
-  toggle() { return this.on ? this.pause() : this.play(); }
+  toggle() { return this.sounding ? this.pause() : this.play(); }
 
   // 취침 타이머. 줄어드는 곡선을 소리 시계에 미리 걸어 두어 화면이 꺼져도 제때 조용해진다
   sleep(minutes) { this.sleepAt = minutes ? Date.now() + minutes * 60000 : 0; if (this.on && this.busy) this.busy.then(() => { this.ramp(1, 0.3); this.plan(); }); this.onChange(); }

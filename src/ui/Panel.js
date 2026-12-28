@@ -28,8 +28,8 @@ export function createPanel(params, audio, { onReset } = {}) {
   const power = pane.addButton({ title: '소리 켜기' }); power.on('click', () => audio.toggle());
   pane.addBinding(params, 'volume', { label: '음량', min: 0, max: 1, step: 0.01 });
   const nap = { minutes: 0 }; const sleep = pane.addBinding(nap, 'minutes', { label: '취침 타이머', options: { 끔: 0, '15분': 15, '30분': 30, '1시간': 60, '2시간': 120 } });
-  sleep.on('change', (e) => { if (refreshing) return; audio.sleep(e.value); if (e.value && !audio.on) audio.play(); });
-  audio.onChange = () => { power.title = audio.on ? '소리 멈춤' : '소리 켜기'; if (!audio.sleepAt && nap.minutes) { nap.minutes = 0; refresh(); } };
+  sleep.on('change', (e) => { if (refreshing) return; audio.sleep(e.value); if (e.value && !audio.sounding) audio.play(); });
+  audio.onChange = () => { power.title = audio.sounding ? '소리 멈춤' : '소리 켜기'; if (!audio.sleepAt && nap.minutes) { nap.minutes = 0; refresh(); } };
   pane.addBlade({ view: 'separator' });
 
   pane.addBlade({ view: 'list', label: '장면', options: list({ outdoor: '야외', window: '창가 책상' }), value: params.sceneMode }).on('change', (e) => { params.sceneMode = e.value; });

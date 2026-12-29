@@ -1,17 +1,16 @@
-// 소리 전체. 워클릿과 Node 가 같은 코드를 쓴다. 장면마다 주인이 듣고 고른 소리를 낸다(2차 듣기, 2026-12-28).
+// 소리 전체. 워클릿과 Node 가 같은 코드를 쓴다. 장면마다 주인이 듣고 고른 소리를 낸다(2차 듣기 2026-12-28, 창가는 6차 듣기 2026-12-29).
 //   야외: 녹음한 비(보통비까지) ⇄ 코드로 만든 비(장마비) + 가까운 방울 + 바람 ┐
-//   창가: 처음 판의 비와 바람(pane.js) ───────────────────────────┼-> 세기 -> 막이 -> 출력
+//   창가: 녹음 둘 + 물방울(sill.js) + 바람(pane.js) ───────────────────┼-> 세기 -> 막이 -> 출력
 //   천둥: 창가면 유리 필터와 방 울림을 거친다 ───────────────────────┘
 import { Biquad, Limiter, OnePole, Reverb, Smooth, clamp, dbToGain } from './dsp.js';
 import { Pane } from './pane.js';
-import { NewPane } from './panes.js';
 import { Rain } from './rain.js';
-import { SILLS, Sill } from './sill.js';
 import { TABLE } from './tables.js';
 import { Tape } from './tape.js';
 import { Thunder } from './thunder.js';
 import { loudOut, usualSpeed, voiceAt } from './voices.js';
 import { Wind } from './wind.js';
+import { WINDOW } from '../window.js';
 
 export const BLOCK = 128;
 export const TONE = Array.from({ length: 16 }, (_, k) => 100 * 2 ** (k / 2)); // 음색 다듬기: 100Hz 부터 반 옥타브 간격
@@ -21,10 +20,10 @@ const OVER_TAPE = -3.5; // 녹음 위에 얹는 가까운 방울은 코드로 �
 const toCode = (d) => { const t = clamp((d - 0.55) / 0.4, 0, 1); return t * t * (3 - 2 * t); };
 
 export class Engine {
-  // table: 코드로 만드는 비의 값을 바꿔 시험할 때만 준다. tape: 녹음. 없으면 비를 모두 코드로 만든다. window: 창가 소리(src/audio/window.js)
-  constructor(sr, { seed = 1, table, tape, window = 'first', windowTape } = {}) {
+  // table: 코드로 만드는 비의 값을 바꿔 시험할 때만 준다. tape: 녹음. 없으면 비를 모두 코드로 만든다. windowTape: 창가의 녹음 셋. 없으면 창가의 비도 코드로 만든다. window: 창가의 값(src/audio/window.js)을 바꿔 시험할 때만 준다
+  constructor(sr, { seed = 1, table, tape, windowTape, window } = {}) {
     this.sr = sr; this.seed = seed; this.table = table; this.tape = null; if (tape) this.setTape(tape);
-    this.rain = new Rain(sr, seed, (table ?? TABLE).shape); this.pane = window === 'first' ? new Pane(sr, seed) : SILLS[window] ? new Sill(sr, seed, window) : new NewPane(sr, seed, window); if (windowTape) this.pane.setTape(windowTape); this.wind = new Wind(sr, seed); this.thunder = new Thunder(sr, seed);
+    this.rain = new Rain(sr, seed, (table ?? TABLE).shape); this.pane = new Pane(sr, seed, { ...WINDOW, ...window }); if (windowTape) this.pane.setTape(windowTape); this.wind = new Wind(sr, seed); this.thunder = new Thunder(sr, seed);
     this.verb = new Reverb(sr, 3); this.limiter = new Limiter(sr, -1);
     const S = (v, t) => new Smooth(v, t);
     this.p = { density: S(0.5, 0.25), speed: S(1, 0.25), wind: S(0.2, 0.4), drop: S(0.5, 0.15), indoor: S(0, 0.22), volume: S(1, 0.08) };

@@ -9,15 +9,18 @@
 
 ## 소리
 
-야외의 보통비는 실제 녹음을 이어 붙인 것이고, 장마비 · 창가의 비 · 바람 · 천둥은 코드로 만듭니다. 사람이 이름을 가린 채 들어 보고 고른 소리입니다. 보통비는 조금 단조롭다는 평이 남아 있습니다. 느린 오르내림을 더한 후보를 견줬지만 같게 들려 넣지 않았습니다. 자세한 것은 [docs/소리.md](docs/소리.md) 에 있습니다.
+야외의 보통비와 창가의 비는 실제 녹음을 이어 붙인 것이고, 장마비 · 바람 · 천둥은 코드로 만듭니다. 사람이 이름을 가린 채 들어 보고 고른 소리입니다. 보통비는 조금 단조롭다는 평이 남아 있습니다. 느린 오르내림을 더한 후보를 견줬지만 같게 들려 넣지 않았습니다. 자세한 것은 [docs/소리.md](docs/소리.md) 에 있습니다.
 
 ### 쓴 녹음
 
 | 제목 | 녹음한 사람 | 출처 | 라이선스 |
 |---|---|---|---|
 | Strasbourg, Grand Est, France - Pluie matinale | Jean-François Cavro | https://archive.org/details/aporee_73423_85806 | [Public Domain Mark 1.0](https://creativecommons.org/publicdomain/mark/1.0/) |
+| Morning rain and others, Malvern, UK | David Pitt | https://archive.org/details/aporee_73273_85624 | [Public Domain Mark 1.0](https://creativecommons.org/publicdomain/mark/1.0/) |
+| Sherwood Forest - Idle Rain | rcarlberg | https://archive.org/details/aporee_50814_57968 | [Public Domain Mark 1.0](https://creativecommons.org/publicdomain/mark/1.0/) |
+| from/behind window, Mladinska, Maribor, Slovenia - rain, tea cups | OR poiesis | https://archive.org/details/aporee_14326_17332 | [Public Domain Mark 1.0](https://creativecommons.org/publicdomain/mark/1.0/) |
 
-50초를 잘라 음량을 고르게 하고 압축했습니다. 앱에서는 「쓴 녹음」 단추에 같은 내용이 나옵니다.
+첫 번째는 야외의 보통비입니다. 50초를 잘라 음량을 고르게 하고 압축했습니다. 나머지 셋은 창가입니다. 방 안에서 들은 비(100초)와 열린 창으로 들은 비(103초)를 섞고, 하나씩 오린 물방울 30개를 드문드문 얹습니다. 앱에서는 「쓴 녹음」 단추에 같은 내용이 나옵니다.
 
 ## 만들기
 

@@ -2,12 +2,17 @@
 import { Biquad, Rng, clamp } from './dsp.js';
 
 const STEP = 0.25; // 토막 고를 때 보는 크기 표의 간격(초)
+const unitOf = (x) => (x instanceof Int16Array ? 1 / 32767 : 1); // 브라우저는 메모리를 아끼려고 16비트로 준다
+
+// 토막 고를 때 보는 크기 표(dB). 녹음을 다 훑는 일이라, 소리가 나는 중에 넘길 녹음은 화면 쪽에서 미리 셈해 rms 로 함께 준다
+export function levels({ L, R }, sr) {
+  const w = Math.round(STEP * sr); const u = unitOf(L); return Float32Array.from({ length: Math.floor(L.length / w) }, (_, k) => { let e = 0; for (let i = k * w; i < (k + 1) * w; i += 4) e += L[i] * L[i] + R[i] * R[i]; return 10 * Math.log10(e * u * u + 1e-9); });
+}
 
 export class Tape {
   // L, R 은 -23 LUFS 로 맞춘 소리(실수 또는 16비트), hits 는 녹음 속 가까운 방울이 난 자리 [초, 좌우, 크기]. keep: 피할 요즘 토막 수(녹음이 길면 늘린다)
-  constructor(sr, { L, R, hits = [] }, seed, keep = 4) {
-    this.sr = sr; this.keep = keep; this.L = L; this.R = R; this.hits = hits; this.rng = new Rng(seed + 72); this.len = L.length; this.old = []; this.a = null; this.b = null; this.unit = L instanceof Int16Array ? 1 / 32767 : 1; // 브라우저는 메모리를 아끼려고 16비트로 준다
-    const w = Math.round(STEP * sr); this.rms = new Float32Array(Math.floor(this.len / w)); for (let k = 0; k < this.rms.length; k++) { let e = 0; for (let i = k * w; i < (k + 1) * w; i += 4) e += L[i] * L[i] + R[i] * R[i]; this.rms[k] = 10 * Math.log10(e * this.unit * this.unit + 1e-9); }
+  constructor(sr, { L, R, hits = [], rms }, seed, keep = 4) {
+    this.sr = sr; this.keep = keep; this.L = L; this.R = R; this.hits = hits; this.rng = new Rng(seed + 72); this.len = L.length; this.old = []; this.a = null; this.b = null; this.unit = unitOf(L); this.rms = rms ?? levels({ L, R }, sr);
     this.shelf = [new Biquad(), new Biquad()]; this.tl = new Float32Array(128); this.tr = new Float32Array(128);
   }
 

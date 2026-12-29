@@ -1,4 +1,4 @@
-// 장면마다 엔진 소리를 뽑아 실제 녹음들의 범위와 견준다. 참고로만 본다: 주인은 창가에서 범위 밖이 가장 많은 소리를 골랐다. 고른 소리 그대로인지는 chosen.mjs 가 본다.
+// 장면마다 엔진 소리를 뽑아 실제 녹음들의 범위와 견준다. 참고로만 본다. 고른 소리가 범위 밖이어도 맞추지 않는다. 고른 소리 그대로인지는 chosen.mjs 가 본다.
 // 쓰는 법: node tools/sound/report.mjs [--scene rain,window] [--full]
 import { analyze } from './stats.mjs';
 import { compare, misses, table } from './reference.mjs';

@@ -1,18 +1,23 @@
-// 창가의 비와 바람. 처음 판(커밋 2193abc)이 브라우저 부품으로 내던 소리를 그대로 옮겼다.
-// 주인이 2차 듣기에서 창가는 처음 판이 가장 비 같다고 골랐다. 녹음과 숫자가 달라도 맞추지 않는다. 2초마다 도는 잡음과 고른 방울 간격도 그 소리의 일부라 남겼다.
-//   잡음 여섯 겹(비 셋 · 바람 셋) + 방울 -> 1200Hz 저역통과(유리) ┐
-//                                      └-> 0.4초 방 울림 ───────┴-> 출력
-import { Biquad, Rng, clamp, dbToGain } from './dsp.js';
+// 창가의 비와 바람. 비는 녹음 둘과 물방울(sill.js)이고, 바람은 처음 판(커밋 2193abc)의 음색에서 되풀이와 좌우가 똑같은 것만 없앤 것이다.
+// 녹음을 풀지 못했거나 아직 푸는 중이면, 같은 처음 판의 음색으로 코드가 만든 비를 대신 낸다. 도중에 녹음이 오면 서서히 넘어간다.
+//   잡음 여섯 겹(대신 내는 비 셋 · 바람 셋) + 방울 -> 1200Hz 저역통과(유리) ┐
+//                                                └-> 0.4초 방 울림 ───┼-> 출력
+//   녹음한 비 ────────────────────────────────────────────────────┘
+import { Biquad, Drift, Rng, clamp, dbToGain } from './dsp.js';
 import { fft } from './fft.js';
+import { Sill } from './sill.js';
 import { FEW, line, loudWin, usualSpeed } from './voices.js';
 
-export const FRAME = 1 / 60; // 처음 판은 화면 한 장(60Hz)마다 값을 고치고 방울을 떨어뜨렸다
-export const PUSH = 10 ** (9.83 / 20); // 처음 판의 눌림틀(문턱 -24dB, 비율 6)이 문턱 아래 소리를 키우는 양. 방울은 문턱에 닿지 않는다
+const FRAME = 1 / 60; // 처음 판은 화면 한 장(60Hz)마다 음색을 흔들고 방울을 떨어뜨렸다
+const PUSH = 10 ** (9.83 / 20); // 처음 판의 눌림틀(문턱 -24dB, 비율 6)이 문턱 아래 소리를 키우는 양. 방울은 문턱에 닿지 않는다
 const HALL = 0.15; const HALL_SEC = 0.4;
 const PART = 512; const SIZE = PART * 2; // 울림을 토막 내어 셈하는 길이
 const LONGEST = 3072;
+const TAKE = 0.5; // 대신 내던 비에서 녹음으로 넘어가는 시간(초)
+const FIT = dbToGain(-0.1); // 대신 내는 비를 음량 줄에 맞추는 보정
 // 처음 판이 창가에서 내던 음량(LUFS). 음색은 두고 크기만 다른 장면과 견줄 때의 음량 줄에 맞춘다
-export const lift = (d) => loudWin(d) - (line([[0.25, -34.56], [0.5, -28.34], [0.7, -25.07], [1, -21.46]], d) + (d < FEW ? 20 * Math.log10(Math.max(d / FEW, 1e-3)) : 0));
+const lift = (d) => loudWin(d) - (line([[0.25, -34.56], [0.5, -28.34], [0.7, -25.07], [1, -21.46]], d) + (d < FEW ? 20 * Math.log10(Math.max(d / FEW, 1e-3)) : 0));
+const ALIKE = [0.25, 0.4, 0.75, 0.8, 0.5, 0.2]; // 겹마다 좌우가 닮은 정도(비 셋 · 바람 셋). 낮은 데는 비슷하고 위로 갈수록 다르다
 
 // 좌우 두 울림을 한꺼번에 입힌다. 결과는 PART 만큼(11ms) 늦는다
 class Hall {
@@ -40,26 +45,27 @@ class Hall {
 }
 
 export class Pane {
-  // loops: 겹마다 2~3초짜리 잡음을 만들어 돌린다. 새 후보(panes.js)는 돌리지 않으므로 만들지 않는다
-  constructor(sr, seed, loops = true) {
-    this.sr = sr; const rng = this.rng = new Rng(seed + 91); const noise = (sec) => Float32Array.from({ length: Math.floor(sr * sec) }, () => rng.bi()); const layer = (sec) => ({ x: loops ? noise(sec) : null, at: 0, f: new Biquad(), g: 0 });
-    this.hi = layer(2); this.mid = layer(2); this.lo = layer(2); this.wl = layer(3); this.wm = layer(3); this.wh = layer(3); this.all = [this.hi, this.mid, this.lo, this.wl, this.wm, this.wh];
-    this.short = [0, 1, 2, 3].map(() => noise(0.08)); this.one = new Float32Array(LONGEST); this.dl = new Float32Array(8192); this.dr = new Float32Array(8192); this.pos = 0;
-    this.glass = [new Biquad().lowpass(1200, 10 ** (0.5 / 20), sr), new Biquad().lowpass(1200, 10 ** (0.5 / 20), sr)]; this.hall = new Hall(sr, rng); this.phase = 0; this.left = 0; this.owed = 0; this.ready = false; this.to = new Float64Array(6); this.bed = new Float32Array(128);
+  // set: src/audio/window.js 의 값
+  constructor(sr, seed, set) {
+    this.sr = sr; this.seed = seed; this.set = set; this.rain = null; this.take = 0; const rng = this.rng = new Rng(seed + 91); this.short = [0, 1, 2, 3].map(() => Float32Array.from({ length: Math.floor(sr * 0.08) }, () => rng.bi()));
+    const b = () => new Float32Array(128); this.bl = b(); this.br = b(); this.one = new Float32Array(LONGEST); this.dl = new Float32Array(8192); this.dr = new Float32Array(8192); this.pos = 0;
+    this.glass = [0, 1].map(() => new Biquad().lowpass(1200, 10 ** (0.5 / 20), sr)); this.hall = new Hall(sr, rng); this.phase = 0; this.left = 0; this.nx = new Rng(seed + 95); this.wait = this.nx.exp(1);
+    this.layers = ALIKE.map((c) => ({ same: Math.sqrt((1 + c) / 2), other: Math.sqrt((1 - c) / 2), f: [new Biquad(), new Biquad()], l: null, r: null })); // 두 잡음을 더하고 빼면 좌우가 c 만큼 닮은 한 쌍이 된다
+    const d = new Rng(seed + 96); const D = (sec) => new Drift(d, sec); this.wave = [D(4), D(0.25)]; this.own = [0, 1, 2].map(() => [D(0.2), D(0.2), D(0.05), D(0.05)]);
   }
 
-  // 화면 한 장마다: 음색이 흔들리고 방울이 떨어진다
+  // 녹음 { shut, open, drops }. 이미 대신 내는 비가 나고 있으면 TAKE 초에 걸쳐 넘어간다
+  setTape(t) { this.rain = new Sill(this.sr, this.seed, t, this.set); this.take = this.heard ? 0 : 1; }
+
+  // 화면 한 장마다: 음색이 흔들리고, 대신 내는 비의 방울이 서로 상관없이 떨어진다
   frame(d, speed, wind, events) {
-    const { sr } = this; this.phase += FRAME; const p = this.phase; const slow = Math.sin(p * 0.3) * 0.5 + Math.sin(p * 0.17) * 0.5; const fast = Math.sin(p * 0.8) * 0.3 + Math.sin(p * 1.3) * 0.2;
-    this.hi.f.bandpass(6000 + slow * 800, 0.4, sr); this.mid.f.bandpass(2000 - d * 1000 + fast * 300, 0.3, sr); this.lo.f.lowpass(400, 10 ** (0.5 / 20), sr); this.wl.f.bandpass(200 + wind * 150, 0.5, sr); this.wm.f.bandpass(600 + wind * 500, 0.8, sr); this.wh.f.bandpass(3000, 1.5, sr);
-    const rate = d * d * 90 * (0.6 + (speed / 3) * 0.8); this.shed(rate, (speed - 0.5) / 2.5, events);
+    this.phase += FRAME; const p = this.phase; const slow = Math.sin(p * 0.3) * 0.5 + Math.sin(p * 0.17) * 0.5; const fast = Math.sin(p * 0.8) * 0.3 + Math.sin(p * 1.3) * 0.2; const tune = (k, kind, hz, q) => { for (const f of this.layers[k].f) f[kind](hz, q, this.sr); };
+    tune(0, 'bandpass', 6000 + slow * 800, 0.4); tune(1, 'bandpass', 2000 - d * 1000 + fast * 300, 0.3); tune(2, 'lowpass', 400, 10 ** (0.5 / 20)); tune(3, 'bandpass', 200 + wind * 150, 0.5); tune(4, 'bandpass', 600 + wind * 500, 0.8); tune(5, 'bandpass', 3000, 1.5);
+    const rate = d * d * 90 * (0.6 + (speed / 3) * 0.8); if (rate <= 0 || this.take === 1) return; for (this.wait -= rate * FRAME; this.wait <= 0; this.wait += this.nx.exp(1)) this.drop((speed - 0.5) / 2.5, rate, events, (this.nx.next() * FRAME * this.sr) | 0);
   }
-
-  // 이번 장에 떨어질 방울. 처음 판은 고른 간격으로 떨어뜨린다
-  shed(rate, spN, events) { this.owed += rate * FRAME; for (; this.owed >= 1; this.owed--) this.drop(spN, rate, events); }
 
   // late: 이번 장의 첫머리에서 몇 표본 늦게 떨어지나
-  drop(spN, rate, events, late = 0) {
+  drop(spN, rate, events, late) {
     const { rng, sr } = this; const kind = rng.next(); let n;
     if (kind < 0.5) n = this.burst(1.2 + rng.next() * 0.8, new Biquad().bandpass((4000 + rng.next() * 2000) * (1 + spN * 0.2), 8 + rng.next() * 6, sr), 0.02 + rng.next() * 0.025, (0.008 + rng.next() * 0.015) / (0.8 + spN * 0.4)); // 유리를 톡
     else if (kind < 0.85) n = this.burst((0.8 + rng.next() * 0.8) * (1 + spN * 0.4), new Biquad().bandpass(1500 + rng.next() * 3000 + spN * 1500, 0.6 + rng.next() * 0.8, sr), (0.03 + rng.next() * 0.04) * (0.8 + spN * 0.5), (0.015 + rng.next() * 0.025) / (0.8 + spN * 0.6)); // 바닥에 투둑
@@ -73,19 +79,30 @@ export class Pane {
 
   ping(freq, q, vol, sec) { const { one, sr } = this; const f = new Biquad().highpass(3000, q, sr); const n = Math.min(LONGEST, Math.floor((sec + 0.005) * sr)); let ph = 0; for (let i = 0; i < n; i++) { const t = i / sr / sec; ph += (freq * 0.5 ** Math.min(1, t)) / sr; const u = ph - Math.floor(ph); one[i] = f.tick(u < 0.25 ? 4 * u : u < 0.75 ? 2 - 4 * u : 4 * u - 4) * fall(vol, t); } return n; }
 
-  // 겹마다의 크기: 비 셋 · 바람 셋. k, w: 비와 바람을 음량 줄에 맞추는 배수
-  amounts(d, dev, wind, k, w) {
-    const { to } = this; to[0] = d * 0.2 * (1 + dev * 0.5) * k; to[1] = d * 0.35 * k; to[2] = Math.max(0, (d - 0.5 + dev * 0.3) * 0.5) * k; to[3] = wind * 0.25 * w; to[4] = Math.max(0, (wind - 0.2) * 0.3) * w; to[5] = Math.max(0, (wind - 0.5) * 0.15) * w; return to;
+  // 비의 크기가 움직이는 양(좌우의 배수): 비 전체가 함께 느리게, 겹마다 좌우 따로 빠르게. 빗소리는 방울이 몰릴 때 솟을 뿐 뚝 꺼지지는 않으므로 줄 때는 절반만 움직인다
+  sway(dt) {
+    const up = (x) => dbToGain((x > 0 ? 1.2 * x : 0.6 * x) - 0.2); const all = 0.2 * this.wave[0].step(dt) + 0.3 * this.wave[1].step(dt);
+    return this.own.map((o) => { const [a, b, c, e] = o.map((x) => x.step(dt)); return [up(all + 0.4 * a + c), up(all + 0.2 * a + 0.35 * b + 0.5 * c + 0.87 * e)]; });
   }
 
-  // L, R 에 gain 배로 더한다. g0, g1: 이번 묶음 첫머리와 끝의 크기
+  // 잡음 한 겹. 크기는 묶음 안에서 앞 값에서 새 값으로 이어 간다
+  hiss(o, n, l, r) {
+    const l0 = o.l ?? l; const r0 = o.r ?? r; o.l = l; o.r = r; if (l0 + l + r0 + r < 1e-6) return; const { nx, bl, br } = this; const [f, g] = o.f;
+    for (let i = 0; i < n; i++) { const t = i / n; const a = nx.bi() * o.same; const b = nx.bi() * o.other; bl[i] += f.tick(a + b) * (l0 + (l - l0) * t); br[i] += g.tick(a - b) * (r0 + (r - r0) * t); }
+  }
+
+  // L, R 에 더한다. g0, g1: 이번 묶음 첫머리와 끝의 크기
   render(L, R, n, g0, g1, { density: d, speed, wind, drop }, events, part = null) {
-    for (this.left -= n / this.sr; this.left <= 0; this.left += FRAME) this.frame(d, speed, wind, events);
-    const dev = (speed - 0.5) / 2.5 - usualSpeed(d); const k = part && !part.includes('bed') ? 0 : dbToGain(lift(d)); const w = part && !part.includes('wind') ? 0 : dbToGain(lift(Math.max(d, FEW))); const to = this.amounts(d, dev, wind, k, w);
-    const { bed, dl, dr, hall, glass } = this; bed.fill(0);
-    for (let q = 0; q < 6; q++) { const o = this.all[q]; const end = to[q]; const from = this.ready ? o.g : end; o.g = end; if (from < 1e-6 && end < 1e-6) continue; const { x, f } = o; for (let i = 0; i < n; i++) { bed[i] += f.tick(x[o.at]) * (from + ((end - from) * i) / n); if (++o.at === x.length) o.at = 0; } } this.ready = true;
-    const dg = part && !part.includes('near') ? 0 : clamp(drop, 0, 1) * PUSH * dbToGain(lift(d));
-    for (let i = 0; i < n; i++) { const p = (this.pos + i) & 8191; const l = bed[i] + dl[p] * dg; const r = bed[i] + dr[p] * dg; dl[p] = 0; dr[p] = 0; hall.tick(l, r); const g = g0 + ((g1 - g0) * i) / n; L[i] += (glass[0].tick(l) + hall.l) * g; R[i] += (glass[1].tick(r) + hall.r) * g; }
+    const { bl, br, dl, dr, hall, glass } = this; const dt = n / this.sr; const on = (k) => !part || part.includes(k); const dev = (speed - 0.5) / 2.5 - usualSpeed(d); this.heard = true;
+    const t0 = this.take; if (this.rain && t0 < 1) this.take = Math.min(1, t0 + dt / TAKE); const t1 = this.take; const code = t1 < 1 ? Math.cos(t1 * Math.PI * 0.5) * dbToGain(lift(d)) * FIT : 0; const tape = (t) => (t < 1 ? Math.sin(t * Math.PI * 0.5) : 1);
+    for (this.left -= dt; this.left <= 0; this.left += FRAME) this.frame(d, speed, wind, events);
+
+    const k = on('bed') ? code : 0; const w = on('wind') ? dbToGain(lift(Math.max(d, FEW))) : 0; const move = this.sway(dt); bl.fill(0); br.fill(0);
+    [d * 0.2 * (1 + dev * 0.5) * k, d * 0.35 * k, Math.max(0, (d - 0.5 + dev * 0.3) * 0.5) * k, wind * 0.25 * w, Math.max(0, (wind - 0.2) * 0.3) * w, Math.max(0, (wind - 0.5) * 0.15) * w].forEach((to, q) => { const [l, r] = move[q] ?? [1, 1]; this.hiss(this.layers[q], n, to * l, to * r); });
+    if (this.rain) this.rain.render(L, R, n, g0 * tape(t0), g1 * tape(t1), d, dev, events, on);
+
+    const dg = on('near') ? clamp(drop, 0, 1) * PUSH * code : 0;
+    for (let i = 0; i < n; i++) { const p = (this.pos + i) & 8191; const l = bl[i] + dl[p] * dg; const r = br[i] + dr[p] * dg; dl[p] = 0; dr[p] = 0; hall.tick(l, r); const g = g0 + ((g1 - g0) * i) / n; L[i] += (glass[0].tick(l) + hall.l) * g; R[i] += (glass[1].tick(r) + hall.r) * g; }
     this.pos = (this.pos + n) & 8191;
   }
 }

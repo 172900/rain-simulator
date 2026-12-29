@@ -1,3 +1,6 @@
-// 창가에서 낼 소리. 'first' 는 처음 판(2차 듣기에서 고른 것), 'fresh' · 'full' · 'tape' 는 4차에서 떨어진 후보(engine/panes.js), 'half' · 'drip' · 'shut' · 'ajar' 는 6차 후보다(engine/sill.js). 고르면 이 값만 바꾼다.
-// 녹음은 그것을 쓰는 후보를 고를 때만 실행본에 들어간다(tapes/toulon.* · malvern.* · sherwood.* · maribor.*).
-export const WINDOW = 'first';
+// 창가 빗소리의 값. 주인이 6차 듣기에서 「가운데 + 물방울 옅게」에 「괜찮다」를 눌렀다(2026-12-29).
+// 듣고 나서 고칠 때는 여기 값 하나만 바꾼다. 앱 화면에는 내놓지 않는다.
+//   open   창이 열린 정도. 0 은 닫힌 방 안, 1 은 활짝 열린 창. 「조금 더 닫힌 느낌」이면 줄인다. 들어 본 값은 0.25 · 0.5 · 0.75
+//   drip   물방울의 크기. 가장 센 순간이 비보다 몇 dB 큰가. 「물방울 더 작게」면 줄이고, 아예 빼려면 null
+//   often  물방울의 수. 1 이면 보통비에서 2초에 한 방울쯤, 0.5 면 그 절반
+export const WINDOW = { open: 0.5, drip: 7, often: 1 };

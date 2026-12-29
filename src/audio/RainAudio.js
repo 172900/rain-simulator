@@ -3,15 +3,13 @@ import code from './worklet.js?bundle';
 import { Conductor } from './engine/conductor.js';
 import tapeInfo from './tapes/strasbourg.json';
 import tapeUrl from './tapes/strasbourg.m4a?inline'; // 보통비의 바탕이 되는 실제 녹음
-import paneInfo from './tapes/toulon.json';
-import paneUrl from './tapes/toulon.m4a?inline'; // 창가 녹음. WINDOW 가 'tape' 일 때만 실행본에 남는다
 import shutInfo from './tapes/malvern.json';
-import shutUrl from './tapes/malvern.m4a?inline'; // 아래 셋은 WINDOW 가 engine/sill.js 의 후보일 때만 남는다
+import shutUrl from './tapes/malvern.m4a?inline'; // 창가: 방 안에서 들은 비
 import openInfo from './tapes/sherwood.json';
-import openUrl from './tapes/sherwood.m4a?inline';
+import openUrl from './tapes/sherwood.m4a?inline'; // 창가: 열린 창으로 들은 비
 import dropsInfo from './tapes/maribor.json';
-import dropsUrl from './tapes/maribor.m4a?inline';
-import { WINDOW } from './window.js';
+import dropsUrl from './tapes/maribor.m4a?inline'; // 창가: 물방울
+import { levels } from './engine/tape.js';
 
 const FADE_IN = 1.5; const FADE_OUT = 0.45;
 const NAMES = { rainDensity: 'density', rainSpeed: 'speed', windIntensity: 'wind', dropVolume: 'drop', thunderIntensity: 'thunder', volume: 'volume' };
@@ -25,11 +23,11 @@ function keepAlive() {
   const a = document.createElement('audio'); a.loop = true; a.setAttribute('playsinline', ''); a.src = `data:audio/wav;base64,${btoa(String.fromCharCode(...b))}`; return a;
 }
 
-// 압축된 녹음을 풀어 16비트로 줄인다(실수로 두면 메모리를 곱으로 쓴다)
-async function unpack(ctx, { gain, hits, slot, spots }, url) {
-  const b = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
-  const [L, R] = [0, 1].map((c) => { const x = b.getChannelData(Math.min(c, b.numberOfChannels - 1)); const y = new Int16Array(x.length); for (let k = 0; k < y.length; k++) y[k] = Math.max(-32768, Math.min(32767, Math.round(x[k] * gain * 32767))); return y; });
-  return { hits, slot, spots, L, R };
+// 압축된 녹음을 풀어 16비트로 줄인다(실수로 두면 메모리를 곱으로 쓴다). calm: 소리가 나는 중에는 화면이 멈칫하지 않게 조금씩 나눠서 한다
+async function unpack(ctx, { gain, hits, slot, spots }, url, calm) {
+  const b = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer()); const n = b.length; const STEP = 1 << 18; const rest = () => calm && !document.hidden && new Promise((r) => setTimeout(r)); const t = { hits, slot, spots };
+  for (const [c, side] of ['L', 'R'].entries()) { const x = b.getChannelData(Math.min(c, b.numberOfChannels - 1)); const y = t[side] = new Int16Array(n); for (let at = 0; at < n; at += STEP) { await rest(); for (let k = at; k < Math.min(n, at + STEP); k++) y[k] = Math.max(-32768, Math.min(32767, Math.round(x[k] * gain * 32767))); } }
+  await rest(); t.rms = levels(t, ctx.sampleRate); return t;
 }
 const parts = (t) => [t.L.buffer, t.R.buffer]; // 옮겨 줄 메모리. 베끼지 않고 넘긴다
 
@@ -58,7 +56,7 @@ export class RainAudio {
 
   async build() {
     const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' }); this.ctx = ctx; ctx.onstatechange = () => this.watch();
-    this.gain = ctx.createGain(); this.gain.gain.value = 0; this.gain.connect(ctx.destination); const options = { seed: this.seed, params: this.sent, window: WINDOW };
+    this.gain = ctx.createGain(); this.gain.gain.value = 0; this.gain.connect(ctx.destination); const options = { seed: this.seed, params: this.sent };
     try {
       // 파일을 더블클릭해 열면 Blob 주소가 막히므로 글자를 그대로 담은 주소를 먼저 쓴다
       const blob = () => URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); await ctx.audioWorklet.addModule(`data:text/javascript;charset=utf-8,${encodeURIComponent(code)}`).catch(() => ctx.audioWorklet.addModule(blob()));
@@ -66,14 +64,21 @@ export class RainAudio {
     } catch { // 소리 전용 스레드를 못 쓰는 곳에서는 화면 스레드에서 돌린다
       const c = new Conductor(ctx.sampleRate, options, (m) => this.listen(m)); this.node = ctx.createScriptProcessor(4096, 0, 2); this.node.onaudioprocess = (e) => c.render(e.outputBuffer.getChannelData(0), e.outputBuffer.getChannelData(1), 4096); this.post = (m) => c.set(m); this.kind = 'script';
     }
-    if (WINDOW === 'tape') await unpack(ctx, paneInfo, paneUrl).then((t) => this.post({ windowTape: t }, parts(t)), (e) => console.info('창가 녹음을 풀지 못해 코드로 만든다', e));
-    if (WINDOW === 'half' || WINDOW === 'drip' || WINDOW === 'shut' || WINDOW === 'ajar') await Promise.all([unpack(ctx, shutInfo, shutUrl), unpack(ctx, openInfo, openUrl), unpack(ctx, dropsInfo, dropsUrl)]).then(([shut, open, drops]) => this.post({ windowTape: { shut, open, drops } }, [shut, open, drops].flatMap(parts)), (e) => console.info('창가 녹음을 풀지 못해 코드로 만든다', e));
-    await unpack(ctx, tapeInfo, tapeUrl).then((t) => { this.post({ tape: t }, parts(t)); this.tape = true; }, (e) => { this.tape = false; console.info('녹음을 풀지 못해 비를 모두 코드로 만든다', e); });
+    await Promise.all([unpack(ctx, tapeInfo, tapeUrl).then((t) => { this.post({ tape: t }, parts(t)); this.tape = true; }, (e) => { this.tape = false; console.info('녹음을 풀지 못해 비를 모두 코드로 만든다', e); }), this.sent.indoor && this.loadPane()]);
     this.node.connect(this.gain); this.prop = keepAlive();
     if (navigator.mediaSession) { // 잠금 화면과 이어폰 단추
       if (window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: '빗소리', artist: 'Rain Simulator' });
       for (const [k, f] of [['play', () => this.play()], ['pause', () => this.pause()], ['stop', () => this.pause()]]) try { navigator.mediaSession.setActionHandler(k, f); } catch { /* 없는 단추는 건너뛴다 */ }
     }
+  }
+
+  // 창가의 녹음 셋. 야외 소리를 늦추지 않게 소리가 난 뒤에 풀고, 그 전에 창가로 가면 그때 바로 푼다. 푸는 동안에는 엔진이 코드로 만든 비를 낸다
+  loadPane() {
+    this.paneBusy ??= (async () => {
+      const t = {}; const calm = this.gain.gain.value > 0; for (const [k, info, url] of [['shut', shutInfo, shutUrl], ['open', openInfo, openUrl], ['drops', dropsInfo, dropsUrl]]) t[k] = await unpack(this.ctx, info, url, calm);
+      this.post({ windowTape: t }, Object.values(t).flatMap(parts)); this.pane = true;
+    })().catch((e) => { this.pane = false; console.info('창가 녹음을 풀지 못해 창가의 비를 코드로 만든다', e); });
+    return this.paneBusy;
   }
 
   ramp(to, sec) { const g = this.gain.gain; const t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(to, t + sec); }
@@ -82,7 +87,7 @@ export class RainAudio {
     if (this.sounding) return; const back = this.cut; this.on = true; this.onChange();
     this.busy ??= this.build(); await this.busy; if (!this.on) return;
     this.prop?.play().catch(() => {}); await this.ctx.resume(); if (!this.on || back) return; // 끊겼다 이어지는 것은 watch 가 맡는다
-    this.ramp(1, FADE_IN); this.plan(); if (navigator.mediaSession) navigator.mediaSession.playbackState = 'playing';
+    this.ramp(1, FADE_IN); this.plan(); if (navigator.mediaSession) navigator.mediaSession.playbackState = 'playing'; setTimeout(() => this.on && this.loadPane(), FADE_IN * 1000);
   }
 
   async pause() {
@@ -104,7 +109,7 @@ export class RainAudio {
   set(params) {
     const m = {}; for (const [k, to] of Object.entries(NAMES)) if (params[k] !== undefined && this.sent[to] !== params[k]) m[to] = this.sent[to] = params[k];
     const indoor = params.sceneMode === 'window' ? 1 : 0; if (this.sent.indoor !== indoor) m.indoor = this.sent.indoor = indoor;
-    if (this.post && Object.keys(m).length) this.post(m);
+    if (this.post && Object.keys(m).length) this.post(m); if (this.post && m.indoor) this.loadPane();
   }
 
   quiet(v) { this.post?.({ quiet: v }); }

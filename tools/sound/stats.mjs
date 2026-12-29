@@ -26,7 +26,7 @@ function moments(a) {
   return { m, sd: Math.sqrt(v), skew: t / a.length / (v ** 1.5 + 1e-30), kurt: q / a.length / (v * v + 1e-30) };
 }
 
-function corr(a, b) {
+export function corr(a, b) {
   const ma = mean(a); const mb = mean(b);
   let ab = 0; let aa = 0; let bb = 0;
   for (let i = 0; i < a.length; i++) { const x = a[i] - ma; const y = b[i] - mb; ab += x * y; aa += x * x; bb += y * y; }

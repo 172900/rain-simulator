@@ -1,8 +1,9 @@
 // 조작판. 손잡이 이름과 프리셋, 켜 두기 단추.
 import { Pane } from 'tweakpane';
+import malvern from '../audio/tapes/malvern.json';
+import maribor from '../audio/tapes/maribor.json';
+import sherwood from '../audio/tapes/sherwood.json';
 import strasbourg from '../audio/tapes/strasbourg.json';
-import toulon from '../audio/tapes/toulon.json';
-import { WINDOW } from '../audio/window.js';
 
 export const DEFAULT_PRESET = 'rain';
 export const PRESETS = {
@@ -14,12 +15,17 @@ export const PRESETS = {
 };
 const KNOBS = ['rainDensity', 'windIntensity', 'rainSpeed', 'thunderIntensity'];
 
-// 쓴 녹음의 이름 · 만든 이 · 출처 · 라이선스. 창가 녹음은 창가에서 그 녹음을 낼 때만 적는다
-const TAPES = WINDOW === 'tape' ? [strasbourg, toulon] : [strasbourg];
+// 쓴 녹음의 이름 · 만든 이 · 출처 · 라이선스: [쓴 곳, 녹음, 고친 점]
+const TAPES = [
+  ['야외의 보통비', strasbourg, '50초를 잘라 음량을 고르게 하고 압축했습니다.'],
+  ['창가의 비 · 방 안에서 들은 소리', malvern, '100초를 잘라 울리는 음 셋을 낮추고 음량을 고르게 한 뒤 압축했습니다. 틀 때 조금 밝게 바꿉니다.'],
+  ['창가의 비 · 열린 창으로 들은 소리', sherwood, '103초를 잘라 전기 잡음을 빼고 음량을 고르게 한 뒤 압축했습니다. 틀 때 조금 어둡게 바꿉니다.'],
+  ['창가의 물방울', maribor, '방울 30개를 하나씩 오려 크기를 맞추고 압축했습니다.'],
+];
 function openCredits() {
   const box = document.createElement('dialog'); box.id = 'credits'; const row = (name, text, href) => { const p = document.createElement('p'); const b = document.createElement('b'); b.textContent = name; let t = document.createTextNode(text); if (href) { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.append(t); t = a; } p.append(b, t); box.append(p); };
-  const h = document.createElement('h2'); h.textContent = '쓴 녹음'; const what = document.createElement('p'); what.textContent = WINDOW === 'tape' ? '야외의 보통비와 창가의 비는 아래 녹음을 이어 붙인 것입니다. 장마비 · 바람 · 천둥은 코드로 만듭니다.' : '야외의 보통비는 아래 녹음을 이어 붙인 것입니다. 장마비 · 창가의 비 · 바람 · 천둥은 코드로 만듭니다.'; box.append(h, what);
-  for (const t of TAPES) { row('제목', t.title); row('녹음', t.creator); row('출처', t.page, t.page); row('라이선스', t.license, t.licenseUrl); row('고친 점', t === strasbourg ? '50초를 잘라 음량을 고르게 하고 압축했습니다.' : '52초를 잘라 튀는 방울을 눕히고 음량을 고르게 한 뒤 압축했습니다.'); }
+  const h = document.createElement('h2'); h.textContent = '쓴 녹음'; const what = document.createElement('p'); what.textContent = '야외의 보통비와 창가의 비는 아래 녹음을 이어 붙인 것입니다. 장마비 · 바람 · 천둥은 코드로 만듭니다.'; box.append(h, what);
+  for (const [where, t, how] of TAPES) { const h3 = document.createElement('h3'); h3.textContent = where; box.append(h3); row('제목', t.title); row('녹음', t.creator); row('출처', t.page, t.page); row('라이선스', t.license, t.licenseUrl); row('고친 점', how); }
   const close = document.createElement('button'); close.textContent = '닫기'; close.onclick = () => box.close(); box.append(close); box.onclose = () => box.remove(); box.onclick = (e) => { if (e.target === box) box.close(); }; document.body.append(box); box.showModal();
 }
 

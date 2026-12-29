@@ -3,8 +3,8 @@ import { BLOCK, Engine } from './engine.js';
 import { Storm } from './storm.js';
 
 export class Conductor {
-  constructor(sr, { seed = 1, params, window } = {}, tell = () => {}) {
-    this.sr = sr; this.tell = tell; this.engine = new Engine(sr, { seed, window }); this.storm = new Storm(seed); this.thunder = 0; this.quiet = false; this.hits = []; this.wait = 0;
+  constructor(sr, { seed = 1, params } = {}, tell = () => {}) {
+    this.sr = sr; this.tell = tell; this.engine = new Engine(sr, { seed }); this.storm = new Storm(seed); this.thunder = 0; this.quiet = false; this.hits = []; this.wait = 0;
     if (params) this.set(params);
   }
 

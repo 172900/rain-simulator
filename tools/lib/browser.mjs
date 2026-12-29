@@ -23,11 +23,15 @@ function findChromium() {
   return undefined;
 }
 
+// 끄는 기능. 앞의 둘은 이어폰과 키보드의 재생 단추다: 끄지 않으면 듣던 음악의 「일시정지」가 시험으로 들어오거나 시험이 그 단추를 가로챈다.
+// 나머지는 Playwright 가 스스로 끄는 것이다. 크로미움은 같은 옵션을 두 번 받으면 뒤엣것만 들으므로, 빠뜨리면 시작할 때 구글에 묻는 기능 따위가 다시 켜진다
+const OFF = ['HardwareMediaKeyHandling', 'MediaSessionService', 'AvoidUnnecessaryBeforeUnloadCheckSync', 'DestroyProfileOnBrowserClose', 'HttpsUpgrades', 'HttpsFirstBalancedModeAutoEnable', 'LensOverlay', 'MediaRouter', 'PaintHolding', 'SuppressFullscreenFromUnfocusedView', 'ThirdPartyStoragePartitioning', 'AvoidCorsURLLoaderRestartOnRedirect', 'TcpPortRandomizationWin', 'OptimizationHints', 'NetworkTimeServiceQuerying', 'AimEnabled', 'PreconnectToSearch'];
+
 export async function launch({ headless = true, args = [] } = {}) {
   return chromium.launch({
     executablePath: findChromium(),
     headless,
-    args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--use-angle=metal', ...args],
+    args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--use-angle=metal', `--disable-features=${OFF.join(',')}`, ...args],
   });
 }
 

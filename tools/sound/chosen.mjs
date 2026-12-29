@@ -1,4 +1,5 @@
-// 주인이 듣고 고른 소리에서 벗어나지 않았는지 본다. 견주는 값은 듣기 페이지에서 실제로 들은 조각(창가는 6차, 나머지는 2차)을 잰 chosen.json 이다.
+// 주인이 듣고 고른 소리에서 벗어나지 않았는지 본다. 견주는 값은 2차 듣기 페이지에서 실제로 들은 조각을 잰 chosen.json 이다.
+// 창가만 다르다: 주인이 앱에서 듣고 한 말에 맞춰 고친 값(src/audio/window.js, 2026-12-29)으로 만든 실행본의 소리를 잰 것이다.
 // 쓰는 법: node tools/sound/chosen.mjs [--app dist/rain-simulator.html] [--save 폴더]
 //   --app 을 주면 엔진 대신 실행본을 열어 나오는 소리를 받아 잰다(음소거). --learn <조각.json> 은 적어 준 소리의 값만 chosen.json 에서 바꾼다
 import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url';

@@ -1,4 +1,4 @@
-// 수면 모드 시험. 듣지 않고 셈으로 본다.
+// 자연 모드 시험. 듣지 않고 셈으로 본다.
 //   1. 날씨 계획을 8시간치 빨리 돌려 범위 · 빠르기 · 천둥 상한을 본다
 //   2. 소리를 실제로 뽑아 갑자기 커지는 순간이 없는지 본다(일꾼 넷이 나눠 한다). 쓰는 법: node tools/sound/night.mjs [--minutes 10]
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -39,6 +39,6 @@ const i = process.argv.indexOf('--minutes'); const minutes = i < 0 ? 10 : Number
 const line = (n, r) => `${n}: 솟음 ${r.rise.toFixed(1)}dB, 0.4초 사이 ${r.quick.toFixed(1)}dB, 가장 클 때 ${r.peak.toFixed(1)}dBFS, 비 ${r.least.toFixed(2)}~${r.most.toFixed(2)}`;
 const CASES = [['야외 보통비', { density: 0.5, thunder: 0.1, indoor: 0 }], ['야외 보통비, 천둥 손잡이 끝까지', { density: 0.5, thunder: 1, indoor: 0 }], ['창가 보통비, 천둥 손잡이 끝까지', { density: 0.5, thunder: 1, indoor: 1 }], ['야외 가랑비, 천둥 손잡이 끝까지', { density: 0.25, thunder: 1, indoor: 0 }], ['야외 장마비', { density: 1, thunder: 0.9, indoor: 0 }]]; const jobs = CASES.flatMap(([, q]) => [{ ...q, sleep: false }, { ...q, sleep: true }]); const done = []; let next = 0;
 await Promise.all([0, 1, 2, 3].map(() => new Promise((ok, no) => { const w = new Worker(new URL(import.meta.url), { workerData: { minutes } }); const give = () => { if (next < jobs.length) w.postMessage([next, jobs[next++]]); else w.postMessage(null); }; w.on('message', ([k, r]) => { done[k] = r; give(); }); w.on('error', no); w.on('exit', ok); give(); })));
-CASES.forEach(([name], k) => { const [off, on] = [done[2 * k], done[2 * k + 1]]; console.log(`      ${line(`${name} · 수면 모드 끔`, off)}`); say(on.rise < 9 && on.quick < 6, line(`${name} · 수면 모드`, on)); });
+CASES.forEach(([name], k) => { const [off, on] = [done[2 * k], done[2 * k + 1]]; console.log(`      ${line(`${name} · 자연 모드 끔`, off)}`); say(on.rise < 9 && on.quick < 6, line(`${name} · 자연 모드`, on)); });
 console.log(bad ? `\n${bad}개 실패` : '\n모두 통과'); process.exitCode = bad ? 1 : 0;
 }

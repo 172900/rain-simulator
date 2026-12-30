@@ -26,7 +26,9 @@ const oneFile = {
     }
     // 함께 묶은 라이브러리(MIT)의 저작권 글을 맨 앞에 남긴다
     const notes = [['three.js', 'node_modules/three/LICENSE'], ['Tweakpane', 'licenses/tweakpane.txt']].map(([name, at]) => `${name}\n${fs.readFileSync(new URL(at, import.meta.url), 'utf8').trim()}`).join('\n\n');
-    html.source = text.replace(/^(<!DOCTYPE html>)/i, (d) => `${d}\n<!--\n${notes}\n-->`); html.fileName = 'rain-simulator.html';
+    // 쓴 녹음의 출처도 여기에 적는다. 앱 화면에는 내놓지 않는다
+    const tapes = ['strasbourg', 'malvern', 'sherwood', 'maribor'].map((k) => JSON.parse(fs.readFileSync(new URL(`src/audio/tapes/${k}.json`, import.meta.url), 'utf8'))).map((t) => `${t.title}\n  녹음: ${t.creator} · ${t.license} (${t.licenseUrl})\n  출처: ${t.page}`).join('\n');
+    html.source = text.replace(/^(<!DOCTYPE html>)/i, (d) => `${d}\n<!--\n${notes}\n\n쓴 녹음(구간을 잘라 음량과 음색을 다듬고 압축했다)\n${tapes}\n-->`); html.fileName = 'rain-simulator.html';
   },
 };
 

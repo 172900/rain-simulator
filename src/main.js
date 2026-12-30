@@ -22,7 +22,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'h
 renderer.autoClear = false; document.body.prepend(renderer.domElement);
 const sky = new SkyMap(); const weather = new Weather(); const post = new Post(renderer); const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-// 소리가 켜져 있으면 돌풍과 번개, 수면 모드의 날씨는 소리 쪽이 정하고, 꺼져 있으면 화면이 같은 코드로 정한다
+// 소리가 켜져 있으면 돌풍과 번개, 자연 모드의 날씨는 소리 쪽이 정하고, 꺼져 있으면 화면이 같은 코드로 정한다
 const audio = new RainAudio({ seed }); const wind = new Wind(48000, seed); const storm = new Storm(seed + 1); const night = new Night(seed + 1);
 const scenes = {}; let scene = null; let mode = null;
 const strike = (info) => { if (!document.hidden) scene.strike(info); };

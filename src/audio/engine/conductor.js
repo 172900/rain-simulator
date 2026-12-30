@@ -1,4 +1,4 @@
-// 엔진과 번개 시간표, 수면 모드의 날씨를 묶어 돌리고, 화면이 알아야 할 것(번개 · 돌풍 · 가까운 방울 · 수면 모드의 지금 값)만 알린다.
+// 엔진과 번개 시간표, 자연 모드의 날씨를 묶어 돌리고, 화면이 알아야 할 것(번개 · 돌풍 · 가까운 방울 · 자연 모드의 지금 값)만 알린다.
 import { BLOCK, Engine } from './engine.js';
 import { Night } from './night.js';
 import { Storm } from './storm.js';
@@ -9,7 +9,7 @@ export class Conductor {
     if (params) this.set(params);
   }
 
-  // density · thunder: 비의 양과 천둥 손잡이, sleep: 수면 모드(두 값이 소리 시계를 따라 스스로 움직인다), quiet: 화면이 안 보여 소식을 줄여도 된다, strike: 화면이 정한 번개
+  // density · thunder: 비의 양과 천둥 손잡이, sleep: 자연 모드(두 값이 소리 시계를 따라 스스로 움직인다), quiet: 화면이 안 보여 소식을 줄여도 된다, strike: 화면이 정한 번개
   set({ density, thunder, sleep, quiet, strike, tape, windowTape, ...rest }) {
     if (tape) this.engine.setTape(tape); if (windowTape) this.engine.pane.setTape(windowTape);
     if (thunder !== undefined) this.thunder = thunder; if (quiet !== undefined) this.quiet = quiet; if (strike) this.engine.strike(strike);

@@ -18,16 +18,11 @@
     }
     #hint.gone { opacity: 0; }
 
-    #credits {
-      margin: auto; width: min(460px, calc(100vw - 32px)); padding: 22px 24px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 14px; background: #131824; color: #e8ecf5; font: 14px/1.55 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    #tip {
+      position: fixed; z-index: 10; width: max-content; max-width: min(260px, calc(100vw - 16px)); padding: 9px 12px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 10px; background: #131824; color: #e8ecf5; font: 13px/1.5 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+      word-break: keep-all; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .12s;
     }
-    #credits::backdrop { background: rgba(3, 5, 9, .55); }
-    #credits h2 { font-size: 17px; margin-bottom: 8px; }
-    #credits h3 { margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .12); font-size: 14px; }
-    #credits p { margin-bottom: 8px; overflow-wrap: anywhere; }
-    #credits b { display: block; font-size: 12px; font-weight: 500; color: #98a4ba; }
-    #credits a { color: #9ecbff; }
-    #credits button { margin-top: 8px; padding: 8px 18px; border: 0; border-radius: 8px; background: #d6e2fa; color: #10151f; font: inherit; font-weight: 600; cursor: pointer; }
+    #tip.on { visibility: visible; opacity: 1; }
 
     .tp-dfwv {
       width: 288px !important; max-height: calc(100vh - 16px); overflow-y: auto; border-radius: 12px !important;

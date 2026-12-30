@@ -1,7 +1,7 @@
 # 비 오는 밤 · Rain Simulator
 
 A rainy park path and a desk by the window, running in your browser. Rain, puddles, lightning and window drops are drawn in real time with three.js, and the sound mixes public-domain field recordings with synthesized drops, wind and thunder.
-Pick a scene, tap the screen, and leave it on. Sleep mode lets the rain and thunder drift slowly on their own.
+Pick a scene, tap the screen, and leave it on. Nature mode lets the rain and thunder drift slowly on their own.
 
 비 오는 공원길과 창가 책상을 화면과 소리로 만들었습니다. 설치 없이 브라우저에서 바로 열립니다.
 
@@ -13,10 +13,11 @@ Pick a scene, tap the screen, and leave it on. Sleep mode lets the rain and thun
 ## 쓰는 법
 
 - **화면을 누르면** 빗소리가 켜집니다. `M` 이나 「소리 멈춤」으로 끕니다.
+- 조작판의 항목에 **마우스를 올리면** 무엇을 조절하는지 설명이 나옵니다.
 - **장면**: 야외, 창가 책상.
 - **비 종류**: 가랑비, 보통비, 굵은비, 장대비, 장마비. 비의 양 · 빠르기 · 바람 · 천둥은 따로 움직일 수도 있습니다.
-- **수면 모드**: 켜 두면 비의 양과 천둥이 날씨가 지나가듯 스스로 천천히 오르내립니다. 맞춰 둔 값의 둘레에서 움직이고, 큰 천둥이 가까이에서 치지 않습니다. 화면이 꺼지거나 다른 탭으로 가도 소리 쪽에서 이어지게 만들었습니다.
-- **취침 타이머**: 15분에서 2시간. 걸면 수면 모드도 함께 켜지고(따로 끌 수 있습니다), 끝나기 전 30초쯤부터 서서히 조용해집니다.
+- **자연 모드**: 켜 두면 비의 양과 천둥이 날씨가 지나가듯 스스로 천천히 오르내립니다. 맞춰 둔 값의 둘레에서 움직이고, 큰 천둥이 가까이에서 치지 않습니다. 화면이 꺼지거나 다른 탭으로 가도 소리 쪽에서 이어지게 만들었습니다.
+- **취침 타이머**: 15분에서 2시간. 걸면 자연 모드도 함께 켜지고(따로 끌 수 있습니다), 끝나기 전 30초쯤부터 서서히 조용해집니다.
 - 주소 끝에 `?seed=숫자` 를 붙이면 언제나 같은 비가 옵니다.
 
 번개가 치면 화면이 번쩍입니다. 1초에 세 번을 넘지 않게 막았고, 기기의 「움직임 줄이기」를 켜면 어둡고 느려집니다.
@@ -38,12 +39,12 @@ Pick a scene, tap the screen, and leave it on. Sleep mode lets the rain and thun
 - **장마비**는 코드로만 만듭니다. 굵은비와 장대비는 녹음과 코드를 섞습니다.
 - **창가**는 방 안에서 녹음한 비와 열린 창으로 녹음한 비를 섞습니다. 두 녹음의 음색이 가운데에서 만나게 맞춘 뒤, 하나씩 오린 물방울을 드문드문 얹습니다.
 - **천둥**은 구불구불한 번개 길의 조각마다 소리가 닿는 때가 다르다는 점으로 만듭니다. 가까우면 「짝」 하고 갈라지고, 멀수록 높은 소리가 사라져 낮고 길게 우르릉거립니다. 창가에서는 유리와 방을 거친 소리로 바뀝니다.
-- **소리 전용 스레드**(AudioWorklet)에서 만들어, 화면이 멈추거나 바빠도 소리는 끊기지 않습니다. 수면 모드의 변화도 이 스레드의 시계를 따릅니다.
+- **소리 전용 스레드**(AudioWorklet)에서 만들어, 화면이 멈추거나 바빠도 소리는 끊기지 않습니다. 자연 모드의 변화도 이 스레드의 시계를 따릅니다.
 
 ### 만든 방법
 
 - 실제 비 녹음 여럿을 숫자로 재고(음색, 튀는 정도, 출렁임, 좌우 차이) 우리 소리를 같은 자로 쟀습니다. 도구는 `tools/sound/` 에 있습니다.
-- 숫자가 맞아도 귀에는 「지직거린다」고 들렸습니다. 그래서 이름을 가린 듣기 비교 페이지를 만들고, **사람이 귀로 들어** 보통비 · 장마비 · 창가의 비 · 천둥을 골랐습니다. 야외의 바람과 수면 모드의 변화는 이렇게 고른 것이 아닙니다.
+- 숫자가 맞아도 귀에는 「지직거린다」고 들렸습니다. 그래서 이름을 가린 듣기 비교 페이지를 만들고, **사람이 귀로 들어** 보통비 · 장마비 · 창가의 비 · 천둥을 골랐습니다. 야외의 바람과 자연 모드의 변화는 이렇게 고른 것이 아닙니다.
 - 화면은 씨앗과 시간을 고정한 그림 10장으로 견주고, 효과를 하나씩 꺼서 저마다 하는 일이 있는지 봤습니다.
 - AI(Claude)와 함께 만들었습니다. 조사 · 코드 · 시험을 AI 가 하고, 방향과 소리는 사람이 정했습니다. 커밋에 공동 작성자로 적혀 있습니다.
 
@@ -97,7 +98,7 @@ Pick a scene, tap the screen, and leave it on. Sleep mode lets the rain and thun
 | [Sherwood Forest - Idle Rain](https://archive.org/details/aporee_50814_57968) | rcarlberg | 창가의 비, 열린 창 쪽 | [Public Domain Mark 1.0](https://creativecommons.org/publicdomain/mark/1.0/) |
 | [from/behind window, Mladinska, Maribor, Slovenia - rain, tea cups](https://archive.org/details/aporee_14326_17332) | OR poiesis | 창가의 물방울 | [Public Domain Mark 1.0](https://creativecommons.org/publicdomain/mark/1.0/) |
 
-쓸 구간을 잘라 음량과 음색을 다듬고 압축했습니다. 앱의 「쓴 녹음」 단추에도 같은 내용이 나옵니다.
+쓸 구간을 잘라 음량과 음색을 다듬고 압축했습니다. `npm run build` 로 만든 HTML 파일의 맨 앞에도 같은 출처를 주석으로 적어 둡니다.
 
 ## 쓴 라이브러리
 
@@ -128,7 +129,7 @@ npm run build    # dist/rain-simulator.html 하나로 묶기
 |---|---|
 | `npm run check` | 실행본을 열어 실제 입력으로 눌러 본다 |
 | `npm run sound` · `sound:app` · `sound:sweep` | 고른 소리 그대로인지, 넘어갈 때 매끄러운지 잰다 |
-| `npm run sound:night` | 수면 모드 8시간치의 범위와 천둥 상한, 갑자기 커지는 곳이 없는지 본다 |
+| `npm run sound:night` | 자연 모드 8시간치의 범위와 천둥 상한, 갑자기 커지는 곳이 없는지 본다 |
 | `npm run nan` | 창 크기를 바꿔 가며 화면에 깨진 화소가 없는지 센다 |
 | `npm run ablate` | 효과를 하나씩 꺼서 저마다 하는 일이 있는지 본다 |
 | `npm run shots` · `fps` | 고정 화면 10장을 찍는다 · 초당 장면 수를 잰다 |

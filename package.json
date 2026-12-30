@@ -16,8 +16,9 @@
     "shots": "node tools/shots.mjs",
     "ablate": "node tools/ablate.mjs",
     "check": "node tools/check.mjs",
+    "nan": "node tools/nan.mjs",
     "fps": "node tools/fps.mjs",
-    "test": "npm run build && npm run sound:test && npm run sound && npm run sound:sweep && npm run sound:night && npm run check && npm run ablate"
+    "test": "npm run build && npm run sound:test && npm run sound && npm run sound:sweep && npm run sound:night && npm run check && npm run nan && npm run ablate"
   },
   "type": "module",
   "dependencies": {

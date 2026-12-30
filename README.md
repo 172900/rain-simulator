@@ -129,6 +129,7 @@ npm run build    # dist/rain-simulator.html 하나로 묶기
 | `npm run check` | 실행본을 열어 실제 입력으로 눌러 본다 |
 | `npm run sound` · `sound:app` · `sound:sweep` | 고른 소리 그대로인지, 넘어갈 때 매끄러운지 잰다 |
 | `npm run sound:night` | 수면 모드 8시간치의 범위와 천둥 상한, 갑자기 커지는 곳이 없는지 본다 |
+| `npm run nan` | 창 크기를 바꿔 가며 화면에 깨진 화소가 없는지 센다 |
 | `npm run ablate` | 효과를 하나씩 꺼서 저마다 하는 일이 있는지 본다 |
 | `npm run shots` · `fps` | 고정 화면 10장을 찍는다 · 초당 장면 수를 잰다 |
 

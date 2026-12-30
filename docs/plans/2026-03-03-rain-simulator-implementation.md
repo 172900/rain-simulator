@@ -21,7 +21,7 @@
 **Step 1: Initialize project and install dependencies**
 
 ```bash
-cd /Users/jeonjaeung/Documents/rain-simulator
+cd rain-simulator
 npm init -y
 npm install three tweakpane
 npm install -D vite vite-plugin-glsl

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
 import { defineConfig } from 'vite';
@@ -23,7 +24,9 @@ const oneFile = {
       if (f.type === 'chunk') { text = text.replace(new RegExp(`<script type="module"[^>]*src="[^"]*${f.fileName}"[^>]*></script>`), ''); text = text.replace('</body>', () => `<script type="module">${f.code.replace(/<\/script/g, '<\\/script')}</script>\n</body>`); delete out[f.fileName]; }
       else if (f.fileName.endsWith('.css')) { text = text.replace(new RegExp(`<link rel="stylesheet"[^>]*href="[^"]*${f.fileName}"[^>]*>`), () => `<style>${f.source}</style>`); delete out[f.fileName]; }
     }
-    html.source = text; html.fileName = 'rain-simulator.html';
+    // 함께 묶은 라이브러리(MIT)의 저작권 글을 맨 앞에 남긴다
+    const notes = [['three.js', 'node_modules/three/LICENSE'], ['Tweakpane', 'licenses/tweakpane.txt']].map(([name, at]) => `${name}\n${fs.readFileSync(new URL(at, import.meta.url), 'utf8').trim()}`).join('\n\n');
+    html.source = text.replace(/^(<!DOCTYPE html>)/i, (d) => `${d}\n<!--\n${notes}\n-->`); html.fileName = 'rain-simulator.html';
   },
 };
 

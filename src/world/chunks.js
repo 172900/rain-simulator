@@ -1,6 +1,6 @@
-// 셰이더가 함께 쓰는 조각. 물결 · 잡음 · 하늘 읽기는 모두 새로 쓴 식이다.
+// 셰이더가 함께 쓰는 조각. 물결 · 하늘 읽기는 새로 쓴 식이다.
 
-// 정수로 섞는 난수. 정점과 조각 셰이더가 같은 칸에서 똑같은 값을 얻는다(물결 자리와 튀는 물방울 자리가 맞물린다).
+// 정수로 섞는 난수(pcg3d, Jarzynski · Olano 2020). 정점과 조각 셰이더가 같은 칸에서 똑같은 값을 얻는다(물결 자리와 튀는 물방울 자리가 맞물린다).
 export const HASH = /* glsl */`
 uvec3 mix3(uvec3 v){ v = v * 1664525u + 1013904223u; v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y; v ^= v >> 16u; v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y; return v; }
 vec3 rand3(ivec2 c, int k){ return vec3(mix3(uvec3(uint(c.x + 40000), uint(c.y + 40000), uint(k + 90000)))) * (1.0/4294967295.0); }

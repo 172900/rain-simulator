@@ -1,5 +1,6 @@
 // 마무리: 밝은 데의 번짐, 필름 같은 밝기 눌림, 가장자리 어둠, 그리고 어두운 하늘의 계단 무늬를 없애는 아주 작은 잡음.
 import * as THREE from 'three';
+import { HASH } from './chunks.js';
 import { FullScreen } from './FullScreen.js';
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
@@ -21,11 +22,12 @@ export class Post {
     this.chain = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, o));
     this.down = blurDown(); this.up = blurUp();
     this.last = mat({ tMap: { value: null }, tBloom: { value: null }, uBloom: { value: 0.05 }, uExposure: { value: 1 }, uSeed: { value: 0 }, uAspect: { value: 1 }, uVignette: { value: 0.3 } }, /* glsl */`varying vec2 vUv; uniform sampler2D tMap, tBloom; uniform float uBloom, uExposure, uSeed, uAspect, uVignette;
-      float h(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y)*q.z); }
+      ${HASH}
+      // ACES 필름 곡선의 근사(Stephen Hill). three.js 의 ACESFilmicToneMapping 과 같은 식이다
       vec3 film(vec3 c){ const mat3 A = mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777), B = mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); c = A*c; c = (c*(c + .0245786) - .000090537)/(c*(.983729*c + .4329510) + .238081); return clamp(B*c, 0., 1.); }
       void main(){ vec3 c = texture2D(tMap, vUv).rgb; c += texture2D(tBloom, vUv).rgb*uBloom; vec2 q = (vUv - .5)*vec2(min(uAspect, 1.7)/1.7, 1.); c *= 1. - uVignette*smoothstep(.12, .62, dot(q, q)*1.5); c = film(c*uExposure);
         c = mix(c*12.92, 1.055*pow(max(c, vec3(0.)), vec3(1./2.4)) - .055, step(.0031308, c));
-        vec2 p = gl_FragCoord.xy + uSeed; vec3 n = vec3(h(p) + h(p + 57.3), h(p + 11.7) + h(p + 91.1), h(p + 29.9) + h(p + 143.7)) - 1.; gl_FragColor = vec4(c + n/255., 1.); }`);
+        ivec2 p = ivec2(gl_FragCoord.xy + uSeed); vec3 n = rand3(p, 1) + rand3(p, 2) - 1.; gl_FragColor = vec4(c + n/255., 1.); }`);
     this.pass = new FullScreen(this.last);
   }
 

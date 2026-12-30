@@ -10,13 +10,14 @@
     "sound": "node tools/sound/chosen.mjs",
     "sound:app": "node tools/sound/chosen.mjs --app dist/rain-simulator.html",
     "sound:sweep": "node tools/sound/sweep.mjs",
+    "sound:night": "node tools/sound/night.mjs",
     "sound:range": "node tools/sound/report.mjs",
     "sound:test": "node tools/sound/selftest.mjs",
     "shots": "node tools/shots.mjs",
     "ablate": "node tools/ablate.mjs",
     "check": "node tools/check.mjs",
     "fps": "node tools/fps.mjs",
-    "test": "npm run build && npm run sound:test && npm run sound && npm run sound:sweep && npm run check && npm run ablate"
+    "test": "npm run build && npm run sound:test && npm run sound && npm run sound:sweep && npm run sound:night && npm run check && npm run ablate"
   },
   "type": "module",
   "dependencies": {

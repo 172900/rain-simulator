@@ -12,7 +12,7 @@ import dropsUrl from './tapes/maribor.m4a?inline'; // 창가: 물방울
 import { levels } from './engine/tape.js';
 
 const FADE_IN = 1.5; const FADE_OUT = 0.45;
-const NAMES = { rainDensity: 'density', rainSpeed: 'speed', windIntensity: 'wind', dropVolume: 'drop', thunderIntensity: 'thunder', volume: 'volume' };
+const NAMES = { rainDensity: 'density', rainSpeed: 'speed', windIntensity: 'wind', dropVolume: 'drop', thunderIntensity: 'thunder', volume: 'volume', sleepMode: 'sleep' };
 
 // 아이폰: 무음 스위치를 켜 두어도 음악 앱처럼 들리게 한다. audioSession 이 없는 옛 버전은 소리 없는 음악을 하나 틀어 두어 같은 효과를 낸다
 function keepAlive() {
@@ -33,7 +33,7 @@ const parts = (t) => [t.L.buffer, t.R.buffer]; // 옮겨 줄 메모리. 베끼�
 
 export class RainAudio {
   constructor({ seed = (Math.random() * 1e9) | 0 } = {}) {
-    this.seed = seed; this.sent = {}; this.on = false; this.cut = false; this.busy = null; this.gust = 0; this.heard = 0;
+    this.seed = seed; this.sent = {}; this.on = false; this.cut = false; this.busy = null; this.gust = 0; this.night = null; this.heard = 0;
     this.onStrike = () => {}; this.onHits = () => {}; this.onChange = () => {}; this.sleepAt = 0;
   }
 
@@ -51,7 +51,7 @@ export class RainAudio {
   get live() { return this.on && performance.now() - this.heard < 400; }
 
   listen(m) {
-    this.heard = performance.now(); if (m.gust !== undefined) this.gust = m.gust; if (m.strike) this.onStrike(m.strike); if (m.hits) this.onHits(m.hits, Math.min(0.4, (this.ctx.outputLatency || 0) + (this.ctx.baseLatency || 0))); // 소리가 귀에 닿을 때 맞춰 그리게 늦음을 알려 준다
+    this.heard = performance.now(); if (m.gust !== undefined) { this.gust = m.gust; this.night = m.night; } if (m.strike) this.onStrike(m.strike); if (m.hits) this.onHits(m.hits, Math.min(0.4, (this.ctx.outputLatency || 0) + (this.ctx.baseLatency || 0))); // 소리가 귀에 닿을 때 맞춰 그리게 늦음을 알려 준다
   }
 
   async build() {

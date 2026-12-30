@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RainAudio } from './audio/RainAudio.js';
 import { Wind } from './audio/engine/wind.js';
+import { Night } from './audio/engine/night.js';
 import { Storm } from './audio/engine/storm.js';
 import { createPanel, DEFAULT_PRESET, PRESETS } from './ui/Panel.js';
 import { OutdoorScene } from './world/OutdoorScene.js';
@@ -15,14 +16,14 @@ const seed = Number(query.get('seed') ?? Math.floor(Math.random() * 1e9)); // ?s
 const hours = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
 
 const { label, ...start } = PRESETS[DEFAULT_PRESET];
-const params = { ...start, dropVolume: 0.5, volume: 0.8, timeOfDay: hours(), autoTime: true, sceneMode: 'outdoor', saver: false };
+const params = { ...start, dropVolume: 0.5, volume: 0.8, timeOfDay: hours(), autoTime: true, sceneMode: 'outdoor', saver: false, sleepMode: false };
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.autoClear = false; document.body.prepend(renderer.domElement);
 const sky = new SkyMap(); const weather = new Weather(); const post = new Post(renderer); const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-// 소리가 켜져 있으면 돌풍과 번개는 소리 쪽이 정하고, 꺼져 있으면 화면이 같은 코드로 정한다
-const audio = new RainAudio({ seed }); const wind = new Wind(48000, seed); const storm = new Storm(seed + 1);
+// 소리가 켜져 있으면 돌풍과 번개, 수면 모드의 날씨는 소리 쪽이 정하고, 꺼져 있으면 화면이 같은 코드로 정한다
+const audio = new RainAudio({ seed }); const wind = new Wind(48000, seed); const storm = new Storm(seed + 1); const night = new Night(seed + 1);
 const scenes = {}; let scene = null; let mode = null;
 const strike = (info) => { if (!document.hidden) scene.strike(info); };
 audio.onStrike = strike; audio.onHits = (list, late) => { if (!document.hidden) scene.hits(list, late); };
@@ -57,8 +58,9 @@ function frame(now) {
   if (params.autoTime) { params.timeOfDay = hours(); const m = new Date().getMinutes(); if (m !== minute) { minute = m; refresh(); } }
 
   const own = wind.step(params.windIntensity, dt); const live = audio.live;
-  if (!live) { const s = storm.step(dt, params.thunderIntensity); if (s) strike(s); }
-  audio.set(params); weather.update(dt, params, live ? audio.gust : own); scene.update(dt, weather);
+  if (!live) { night.aim(params.rainDensity, params.thunderIntensity); const s = params.sleepMode ? night.step(dt) : storm.step(dt, params.thunderIntensity); if (s) strike(s); }
+  const felt = params.sleepMode ? { ...params, rainDensity: ((live && audio.night) || night).density } : params;
+  audio.set(params); weather.update(dt, felt, live ? audio.gust : own); scene.update(dt, weather);
   const timed = quality.due; if (timed) finish(); const began = performance.now();
   draw(frames % 997, frames === 0); frames++;
   if (timed) finish(); if (quality.step(dt, params.saver ? 1 / 30 : 1 / 60, timed ? (performance.now() - began) / 1000 : undefined)) resize();

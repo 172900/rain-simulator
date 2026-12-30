@@ -36,8 +36,10 @@ export function createPanel(params, audio, { onReset } = {}) {
 
   const power = pane.addButton({ title: '소리 켜기' }); power.on('click', () => audio.toggle());
   pane.addBinding(params, 'volume', { label: '음량', min: 0, max: 1, step: 0.01 });
+  // 수면 모드: 비의 양과 천둥이 스스로 천천히 오르내린다. 취침 타이머를 걸면 함께 켜지고, 따로 끌 수 있다
+  pane.addBinding(params, 'sleepMode', { label: '수면 모드' }).on('change', (e) => { if (!refreshing && e.value && !audio.sounding) audio.play(); });
   const nap = { minutes: 0 }; const sleep = pane.addBinding(nap, 'minutes', { label: '취침 타이머', options: { 끔: 0, '15분': 15, '30분': 30, '1시간': 60, '2시간': 120 } });
-  sleep.on('change', (e) => { if (refreshing) return; audio.sleep(e.value); if (e.value && !audio.sounding) audio.play(); });
+  sleep.on('change', (e) => { if (refreshing) return; if (e.value) { params.sleepMode = true; refresh(); } audio.sleep(e.value); if (e.value && !audio.sounding) audio.play(); });
   audio.onChange = () => { power.title = audio.sounding ? '소리 멈춤' : '소리 켜기'; if (!audio.sleepAt && nap.minutes) { nap.minutes = 0; refresh(); } };
   pane.addBlade({ view: 'separator' });
 
